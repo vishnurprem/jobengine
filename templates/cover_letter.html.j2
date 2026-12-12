@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ p.name }} — Cover letter, {{ company }}</title>
+<style>{{ css }}</style>
+</head>
+<body class="letter">
+<header>
+  <h1>{{ p.name }}</h1>
+  <p class="contact">{{ p.email }} · {{ p.phone }} · {{ p.location }} ·
+    {{ p.website | string | replace("https://", "") | replace("www.", "") | trim("/") }}</p>
+</header>
+<p class="date">{{ today }}</p>
+<p>Hiring Team, {{ company }}<br>Re: {{ title }}</p>
+{% for para in c.paragraphs %}<p>{{ para }}</p>{% endfor %}
+<p class="sign">{{ p.name }}</p>
+</body>
+</html>

@@ -356,14 +356,80 @@ def _print_top(rows: list[dict], n: int) -> None:
 
 
 # ---- Phase 2-5 ----
-@app.command()
-def tailor() -> None:
-    _locked(2, "tailor")
+tailor_app = typer.Typer(help="Tailored resume + cover letter per job (verified against profile.yaml).",
+                         no_args_is_help=True)
+app.add_typer(tailor_app, name="tailor")
+
+
+def _print_tailor(results: list[dict]) -> None:
+    for r in results:
+        colour = {"tailored": "green", "rejected": "yellow"}.get(r["status"], "red")
+        console.print(f"[{colour}]job {r['job_id']}: {r['status']}[/{colour}]"
+                      + (f"  resume {r.get('resume_pages')}p" if r.get("resume") else ""))
+        for e in r.get("errors", [])[:12]:
+            console.print(f"    - {e}")
+        for n in r.get("notes", []):
+            console.print(f"    note: {n}")
+
+
+@tailor_app.command("export")
+def tailor_export(ids: list[int]) -> None:
+    """Write runs/<date>/tailor_request.json (profile, voice rules, full job posts) for Claude Code."""
+    _locked(2, "tailor export")
+    from .phase2 import export_request
+    from .pipeline import run_dir
+
+    path = run_dir() / "tailor_request.json"
+    with _session() as s:
+        n = export_request(s, load_config(), ids, path)
+    console.print(f"Exported {n} jobs to {path}\nIn Claude Code ask: \"tailor the JobEngine request\"; "
+                  "it writes tailored.json next to it; then: jobengine tailor import")
+
+
+@tailor_app.command("import")
+def tailor_import(file: str = typer.Option(None, help="Default: runs/<date>/tailored.json")) -> None:
+    """Verify (verify_traceability + cover-letter checks), then render PDFs. Unverified content never renders."""
+    _locked(2, "tailor import")
+    from pathlib import Path
+
+    from .phase2 import diff_view, import_tailoring
+    from .pipeline import run_dir
+
+    cfg = load_config()
+    path = Path(file) if file else run_dir() / "tailored.json"
+    with _session() as s:
+        results = import_tailoring(s, cfg, path, run_dir())
+        _print_tailor(results)
+        console.print(f"Diff view: {diff_view(s, cfg, run_dir())}")
+
+
+@tailor_app.command("rules")
+def tailor_rules(ids: list[int]) -> None:
+    """No-model tailoring: selects and reorders existing bullets verbatim (resume only, no cover letter)."""
+    _locked(2, "tailor rules")
+    from .phase2 import diff_view, rules
+    from .pipeline import run_dir
+
+    cfg = load_config()
+    with _session() as s:
+        _print_tailor(rules(s, cfg, ids, run_dir()))
+        console.print(f"Diff view: {diff_view(s, cfg, run_dir())}")
 
 
 @app.command()
 def render() -> None:
+    """Re-verify and re-render every tailoring.json in today's run folder (e.g. after a template change)."""
     _locked(2, "render")
+    from .phase2 import apply_tailoring
+    from .pipeline import run_dir
+    from .tailor import Tailoring
+
+    cfg = load_config()
+    with _session() as s:
+        res = [{"job_id": t.job_id, **apply_tailoring(s, cfg, t, run_dir(), "re-render")}
+               for t in (Tailoring.model_validate_json(f.read_text(encoding="utf-8"))
+                         for f in sorted(run_dir().glob("*/tailoring.json")))]
+    _print_tailor(res)
 
 
 @app.command()

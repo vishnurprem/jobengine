@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ p.name }} — Resume</title>
+<style>{{ css }}</style>
+</head>
+<body>
+<header>
+  <h1>{{ p.name }}</h1>
+  <p class="headline">{{ r.headline }}</p>
+  <p class="contact">{{ p.email }} · {{ p.phone }} · {{ p.location }}<br>
+    {{ p.website | string | replace("https://", "") | replace("www.", "") | trim("/") }} ·
+    {{ p.linkedin | string | replace("https://", "") | replace("www.", "") }}</p>
+</header>
+
+<section>
+  <h2>Summary</h2>
+  <p>{{ r.summary }}</p>
+</section>
+
+<section>
+  <h2>Experience</h2>
+  {% for role in r.roles %}
+  <div class="role">
+    <div class="role-head">
+      <span class="title">{{ role.title }}, {{ role.company }}</span>
+      <span class="dates">{{ role.start | ym }} – {{ role.end | ym }}</span>
+    </div>
+    <ul>
+      {% for b in role.bullets %}<li>{{ b }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% if p.earlier_line %}<p class="earlier">{{ p.earlier_line }}</p>{% endif %}
+</section>
+
+<section>
+  <h2>Skills</h2>
+  <p>{{ r.skills | join(" · ") }}</p>
+  <h2>Tools</h2>
+  <p>{{ r.tools | join(" · ") }}</p>
+</section>
+
+<section>
+  <h2>Certifications</h2>
+  {% for c in p.certifications %}<p>{{ c }}</p>{% endfor %}
+  <h2>Education</h2>
+  {% for e in p.education %}<p>{{ e }}</p>{% endfor %}
+  {% if p.also %}<h2>Also</h2>{% for a in p.also %}<p>{{ a }}</p>{% endfor %}{% endif %}
+</section>
+</body>
+</html>

@@ -16,6 +16,7 @@ dependencies = [
     "sqlmodel>=0.0.22",
     "typer>=0.12",
     "rich>=13.7",
+    "pypdf>=7.3.1",
 ]
 
 [project.scripts]
@@ -41,3 +42,4 @@ ignore = ["B008"]  # typer.Option in defaults is the Typer idiom
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: launches Chromium to render PDFs"]
