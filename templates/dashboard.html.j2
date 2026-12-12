@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobEngine · Dashboard</title>
+<style>
+:root{
+  --bg:#f6f6f3;--panel:#ffffff;--ink:#1b1c1e;--muted:#6b6e74;--faint:#9a9da3;--line:#e6e5e0;
+  --accent:#3b5bdb;--accent-soft:#e8edfd;--good:#1f8a4c;--good-soft:#e3f4ea;--warn:#b26a00;--warn-soft:#fdf1dc;
+  --bad:#c0392b;--bad-soft:#fbe6e3;--chip:#f0efea;--radius:12px;
+  --font:ui-sans-serif,-apple-system,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121315;--panel:#1b1c1f;--ink:#ececec;--muted:#a3a6ad;--faint:#73767c;--line:#2b2d31;
+  --accent:#8aa2ff;--accent-soft:#232a45;--good:#5fd08f;--good-soft:#173324;--warn:#f0b357;--warn-soft:#3a2c14;
+  --bad:#ff8b7e;--bad-soft:#3d1f1b;--chip:#26282c;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+.meta{color:var(--muted);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;background:var(--chip);
+  color:var(--muted);font-size:12px;font-weight:500}
+.pill.accent{background:var(--accent-soft);color:var(--accent)}
+.banner{background:var(--warn-soft);color:var(--warn);border-radius:var(--radius);padding:10px 14px;margin-bottom:18px;
+  font-size:13px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.banner b{font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+@media (max-width:900px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;cursor:pointer}
+.kpi:hover{border-color:var(--accent)}
+.kpi .n{font-size:26px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--muted);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.flow{display:flex;padding:14px 16px;gap:0;overflow-x:auto;margin-bottom:22px}
+.step{flex:1;min-width:92px;position:relative;padding-right:14px}
+.step:not(:last-child)::after{content:"";position:absolute;right:6px;top:14px;width:6px;height:6px;
+  border-top:1.5px solid var(--faint);border-right:1.5px solid var(--faint);transform:rotate(45deg)}
+.step .n{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.step .l{font-size:11.5px;color:var(--muted);text-transform:capitalize}
+.step.zero .n{color:var(--faint)}
+.step.you .l::after{content:" · you";color:var(--accent)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tab{background:none;border:0;padding:10px 12px;font:inherit;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;
+  white-space:nowrap}
+.tab .c{font-size:11.5px;background:var(--chip);border-radius:999px;padding:1px 7px;margin-left:6px}
+.tab.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:550}
+.tools{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+input,select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+input{flex:1;min-width:200px}
+.list{display:flex;flex-direction:column;gap:8px}
+.job{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.job summary{list-style:none;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:12px 14px;cursor:pointer}
+.job summary::-webkit-details-marker{display:none}
+.job[open]{border-color:var(--faint)}
+.score{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:650;font-size:15px;
+  font-variant-numeric:tabular-nums;background:var(--chip);color:var(--muted)}
+.score.hi{background:var(--good-soft);color:var(--good)}.score.mid{background:var(--accent-soft);color:var(--accent)}
+.score.lo{background:var(--chip);color:var(--muted)}
+.t{font-weight:600;font-size:14.5px}
+.co{color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.chip{font-size:11.5px;padding:1px 8px;border-radius:6px;background:var(--chip);color:var(--muted)}
+.chip.good{background:var(--good-soft);color:var(--good)}.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.acc{background:var(--accent-soft);color:var(--accent)}
+.status{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+.body{border-top:1px solid var(--line);padding:14px 16px 16px 80px;display:grid;grid-template-columns:1.2fr 1fr;gap:22px}
+@media (max-width:860px){.body{grid-template-columns:1fr;padding-left:16px}}
+.why{font-size:13.5px;margin:0 0 12px}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar .h{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.bar .track{height:6px;background:var(--chip);border-radius:4px;overflow:hidden;margin:3px 0 2px}
+.bar .fill{height:100%;background:var(--accent);border-radius:4px}
+.bar .r{font-size:12px;color:var(--faint)}
+.side h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--faint);font-weight:600}
+.side ul{margin:0 0 14px;padding-left:16px}.side li{margin:2px 0}
+.side .kv{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:13px;margin-bottom:14px}
+.side .kv span:nth-child(odd){color:var(--muted)}
+.links{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:6px 12px;border-radius:8px;border:1px solid var(--line);font-size:13px;color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.empty{padding:40px 20px;text-align:center;color:var(--muted);background:var(--panel);border:1px dashed var(--line);border-radius:var(--radius)}
+.empty b{display:block;color:var(--ink);margin-bottom:4px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:500;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.panel h3{margin:0;padding:12px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.hbar{display:grid;grid-template-columns:180px 1fr 40px;gap:10px;align-items:center;padding:6px 14px;font-size:12.5px}
+.hbar .track{height:8px;background:var(--chip);border-radius:4px;overflow:hidden}
+.hbar .fill{height:100%;background:var(--faint)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted)}
+.more{text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>JobEngine</h1>
+    <span class="pill accent">Phase {{ d.phase }}</span>
+    <span class="meta">Updated {{ d.generated }}{% if d.last_run.date %} · last run {{ d.last_run.date }}{% endif %}</span>
+    <span class="meta" id="scorer"></span>
+  </header>
+
+  {% if d.pending %}
+  <div class="banner"><b>Before anything is submitted:</b> {{ d.pending | join(" · ") }} — edit config/profile.yaml</div>
+  {% endif %}
+
+  <section class="kpis" id="kpis"></section>
+  <section class="panel flow" id="flow" aria-label="Pipeline"></section>
+
+  <nav class="tabs" id="tabs" role="tablist"></nav>
+  <div class="tools" id="tools">
+    <input id="q" type="search" placeholder="Search company, title, location…" aria-label="Search">
+    <select id="site" aria-label="Source"><option value="">All sources</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="score">Best match</option><option value="new">Newest</option><option value="company">Company A–Z</option>
+    </select>
+  </div>
+  <main id="view"></main>
+</div>
+
+<script id="data" type="application/json">{{ data_json | safe }}</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cnt = st => (D.pipeline.find(p => p.status === st) || {n:0}).n;
+const L = k => D.lists[k] || 0;
+const APPLIED = ['applied','response','interview','offer'];
+const LIVE = ['response','interview','offer'];
+const W = {seniority:25, skills:25, compensation:20, location:15, ai_code:10, company:5};
+const LABEL = {seniority:'Seniority', skills:'Skills', compensation:'Compensation', location:'Location',
+  ai_code:'AI & code', company:'Company'};
+const BUCKET = {india:'India', uae:'Dubai / UAE', remote_worldwide:'Remote · worldwide', remote_india:'Remote · India',
+  remote_apac:'Remote · APAC', remote_unspecified:'Remote · region unclear', unknown:'Location unknown'};
+
+$('#scorer').textContent = D.scorer.length ? '· scored by ' + D.scorer.map(([m,n]) => `${m} (${n})`).join(', ') : '';
+
+// KPIs
+const kpis = [
+  ['Discovered', D.jobs.length, 'everything'], ['Recommended', L('recommended'), 'recommended'],
+  ['Ready for you', cnt('ready') + cnt('needs_input') + cnt('needs_human'), 'apps'],
+  ['Applied', D.jobs.filter(j => APPLIED.includes(j.status)).length, 'apps'],
+  ['In conversation', D.jobs.filter(j => LIVE.includes(j.status)).length, 'apps'],
+  ['Filtered out', L('filtered') + L('duplicate'), 'filtered']];
+$('#kpis').innerHTML = kpis.map(([l,n,t]) => `<div class="kpi" data-tab="${t}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+document.querySelectorAll('.kpi').forEach(k => k.onclick = () => show(k.dataset.tab));
+
+// Pipeline flow
+const flow = [['discovered', D.jobs.length], ['passed filters', D.jobs.filter(j => j.score !== null).length],
+  ['recommended', L('recommended')],
+  ['tailored', cnt('tailored')], ['ready', cnt('ready')], ['approved', cnt('approved')], ['applied', cnt('applied')],
+  ['interview', cnt('interview') + cnt('response')], ['offer', cnt('offer')]];
+$('#flow').innerHTML = flow.map(([l,n]) =>
+  `<div class="step ${n ? '' : 'zero'} ${l === 'approved' ? 'you' : ''}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+
+// Tabs
+const TABS = [
+  ['recommended', 'Recommended', j => j.list === 'recommended'],
+  ['apps', 'Applications', j => !['discovered','scored','filtered_out'].includes(j.status)],
+  ['all', 'All scored', j => j.score !== null],
+  ['below', 'Below ' + D.min_score, j => j.list === 'below'],
+  ['restricted', 'Restricted / ineligible', j => j.list === 'restricted'],
+  ['filtered', 'Filtered & duplicates', j => j.list === 'filtered' || j.list === 'duplicate'],
+  ['everything', 'Everything', j => true],
+  ['activity', 'Activity', null], ['sources', 'Sources', null]];
+let current = 'recommended', limit = 60;
+$('#tabs').innerHTML = TABS.map(([k,l,f]) =>
+  `<button class="tab" role="tab" data-k="${k}">${l}${f ? `<span class="c">${D.jobs.filter(f).length}</span>` :
+   k === 'activity' ? `<span class="c">${D.events.length}</span>` : ''}</button>`).join('');
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.k));
+[...new Set(D.jobs.map(j => j.site))].sort().forEach(s => $('#site').insertAdjacentHTML('beforeend', `<option>${esc(s)}</option>`));
+['#q','#site','#sort'].forEach(s => $(s).addEventListener('input', () => { limit = 60; render(); }));
+
+function show(k){ current = k; limit = 60; render(); window.scrollTo({top: $('#tabs').offsetTop - 10, behavior:'smooth'}); }
+
+function render(){
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.k === current));
+  const tab = TABS.find(t => t[0] === current);
+  $('#tools').style.display = tab[2] ? 'flex' : 'none';
+  if (current === 'activity') return renderActivity();
+  if (current === 'sources') return renderSources();
+  const q = $('#q').value.toLowerCase().trim(), site = $('#site').value, sort = $('#sort').value;
+  let rows = D.jobs.filter(tab[2]).filter(j => !site || j.site === site)
+    .filter(j => !q || [j.company, j.title, j.location, j.bucket, j.via].join(' ').toLowerCase().includes(q));
+  rows.sort(sort === 'new' ? (a,b) => (a.age ?? 999) - (b.age ?? 999)
+    : sort === 'company' ? (a,b) => a.company.localeCompare(b.company)
+    : (a,b) => (b.score ?? -1) - (a.score ?? -1) || (a.age ?? 999) - (b.age ?? 999));
+  if (!rows.length) return $('#view').innerHTML = emptyState();
+  $('#view').innerHTML = `<div class="list">${rows.slice(0, limit).map(card).join('')}</div>` +
+    (rows.length > limit ? `<div class="more"><button class="btn" id="more">Show ${Math.min(60, rows.length - limit)} more of ${rows.length - limit}</button></div>` : '');
+  const m = $('#more'); if (m) m.onclick = () => { limit += 60; render(); };
+}
+
+function emptyState(){
+  if (current === 'apps') return `<div class="empty"><b>No applications yet</b>Jobs move here once tailored documents exist (Phase 2),
+    forms are pre-filled (Phase 3) and you approve them (Phase 4). Nothing is submitted without your approval.</div>`;
+  if (current === 'recommended') return `<div class="empty"><b>No recommended jobs yet</b>Run <span class="mono">uv run jobengine run</span> to discover and score jobs.</div>`;
+  return `<div class="empty"><b>Nothing here</b>Try clearing the search or source filter.</div>`;
+}
+
+function scoreClass(s){ return s === null ? '' : s >= D.min_score ? 'hi' : s >= 55 ? 'mid' : 'lo'; }
+function chips(j){
+  const c = [];
+  if (j.bucket) c.push([BUCKET[j.bucket] || j.bucket.replace('restricted:','').replace('_',' ').replace('only','only'),
+    j.bucket.startsWith('restricted') ? 'warn' : 'acc']);
+  c.push([j.salary === 'not listed' ? 'Salary not listed' : j.salary, j.salary === 'not listed' ? '' : 'good']);
+  if (j.equity) c.push(['Equity', '']);
+  if (j.age !== null) c.push([j.age === 0 ? 'Today' : j.age + 'd ago', j.age <= 7 ? 'good' : j.age > 30 ? 'warn' : '']);
+  c.push([j.site, '']);
+  if (j.agency) c.push([j.via ? 'Agency: ' + j.via : 'Agency', 'warn']);
+  if (!j.active) c.push(['Closed', 'bad']);
+  if (j.flags.includes('offers_sponsorship_or_relocation')) c.push(['Sponsorship / relocation', 'good']);
+  if (j.flags.includes('remote_region_unclear')) c.push(['Check remote region', 'warn']);
+  return c.map(([t,k]) => `<span class="chip ${k}">${esc(t)}</span>`).join('');
+}
+function statusText(j){
+  if (j.list === 'duplicate') return 'Duplicate of #' + j.dup;
+  if (j.list === 'filtered') return 'Filtered: ' + j.filters.map(f => f.split(':')[0].replaceAll('_',' ')).join(', ');
+  return j.status.replaceAll('_',' ');
+}
+function card(j){
+  const sub = Object.keys(W).filter(k => j.sub[k] !== undefined).map(k => `
+    <div class="bar"><div class="h"><span>${LABEL[k]}</span><span>${j.sub[k]} / ${W[k]}</span></div>
+    <div class="track"><div class="fill" style="width:${100*j.sub[k]/W[k]}%"></div></div>
+    <div class="r">${esc(j.reasons[k] || '')}</div></div>`).join('');
+  const kv = [['Location', j.location], ['Base salary', j.salary], ['Bonus', j.bonus], ['Equity', j.equity],
+    ['Posted', j.posted], ['Scored by', j.model]].filter(([,v]) => v);
+  return `<details class="job"><summary>
+    <div class="score ${scoreClass(j.score)}">${j.score ?? '–'}</div>
+    <div><div class="t">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.via ? ' <span class="mono">via ' + esc(j.via) + '</span>' : ''}</div>
+      <div class="chips">${chips(j)}</div></div>
+    <div class="status">${esc(statusText(j))}<br><span class="mono">#${j.id}</span></div></summary>
+    <div class="body"><div>
+      ${j.why ? `<p class="why">${esc(j.why)}</p>` : ''}
+      ${j.reasons.eligibility ? `<p class="why" style="color:var(--bad)">Eligibility: ${esc(j.reasons.eligibility)}</p>` : ''}
+      ${sub ? `<div class="bars">${sub}</div>` : `<p class="why">${j.filters.length ? 'Not scored — filtered before scoring.' : 'Not scored yet.'}</p>`}
+    </div><div class="side">
+      <div class="kv">${kv.map(([k,v]) => `<span>${k}</span><span>${esc(v)}</span>`).join('')}</div>
+      ${j.gaps.length ? `<h4>Gaps to check</h4><ul>${j.gaps.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+      ${j.portfolio.length ? `<h4>Portfolio to show</h4><ul>${j.portfolio.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+      ${j.filters.length ? `<h4>Filter reasons</h4><ul>${j.filters.map(g => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
+      ${j.flags.length ? `<h4>Flags</h4><ul>${j.flags.map(g => `<li>${esc(g.replaceAll('_',' '))}</li>`).join('')}</ul>` : ''}
+      <div class="links"><a class="btn primary" href="${esc(j.source_url)}" target="_blank" rel="noopener">Open posting</a>
+      ${j.apply_url && j.apply_url !== j.source_url ? `<a class="btn" href="${esc(j.apply_url)}" target="_blank" rel="noopener">Employer link</a>` : ''}</div>
+    </div></div></details>`;
+}
+
+function renderActivity(){
+  if (!D.events.length) return $('#view').innerHTML = `<div class="empty"><b>No activity yet</b></div>`;
+  $('#view').innerHTML = `<div class="panel"><table><thead><tr><th style="width:150px">When (UTC)</th><th>Event</th><th>Job</th><th>Detail</th></tr></thead><tbody>
+    ${D.events.map(e => `<tr><td class="mono">${esc(e.ts.replace('T',' '))}</td><td>${esc(e.type.replaceAll('_',' '))}</td>
+    <td>${esc(e.job)}</td><td class="mono">${esc(e.detail)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="meta">Latest 300 events from the append-only audit log.</p>`;
+}
+
+function hbars(pairs){
+  const max = Math.max(1, ...pairs.map(p => p[1]));
+  return pairs.map(([k,n]) => `<div class="hbar"><span>${esc(String(k).replaceAll('_',' '))}</span>
+    <div class="track"><div class="fill" style="width:${100*n/max}%"></div></div><span class="mono">${n}</span></div>`).join('');
+}
+function renderSources(){
+  const lr = D.last_run || {};
+  const src = Object.entries(lr.by_source || {});
+  $('#view').innerHTML = `<div class="grid2">
+    <div class="panel"><h3>Last run${lr.date ? ' · ' + esc(lr.date) : ''}</h3>
+      ${src.length ? `<table><thead><tr><th>Source</th><th>Fetched</th><th>New</th><th>Seen before</th></tr></thead><tbody>
+      ${src.map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v.fetched}</td><td>${v.new}</td><td>${v.updated}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="meta" style="padding:0 14px">No run log yet.</p>'}
+      <p class="meta" style="padding:0 14px">Scored ${lr.scored ?? '–'} · filtered ${lr.filtered ?? '–'} · scorer ${esc(lr.scorer || '–')}</p></div>
+    <div class="panel"><h3>Jobs by source</h3>${hbars(D.sites)}</div>
+    <div class="panel"><h3>Why jobs were filtered</h3>${hbars(D.filter_reasons) || '<p class="meta" style="padding:0 14px">None.</p>'}</div>
+    <div class="panel"><h3>Company database</h3><div style="padding:12px 14px">
+      <div style="font-size:22px;font-weight:650">${D.companies.enabled} <span class="meta">of ${D.companies.total} boards enabled</span></div>
+      <p class="meta">${D.companies.candidates} new companies spotted in aggregator links — review with
+      <span class="mono">jobengine companies candidates</span></p></div></div>
+    ${(lr.errors || []).length || (lr.score_errors || []).length ? `<div class="panel" style="grid-column:1/-1"><h3>Errors in last run</h3>
+      <table><tbody>${[...(lr.errors||[]), ...(lr.score_errors||[])].map(e => `<tr><td class="mono">${esc(e)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  </div>`;
+}
+render();
+</script>
+</body>
+</html>

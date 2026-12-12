@@ -1,0 +1,203 @@
+# Company database for public-ATS discovery. Add/remove rows without code changes.
+# ats: greenhouse | lever | ashby | workable | smartrecruiters   (workday: planned, Phase 5)
+# slug: board id in the public ATS URL, e.g. boards.greenhouse.io/<slug>, jobs.lever.co/<slug>,
+#       jobs.ashbyhq.com/<slug>, apply.workable.com/<slug>, jobs.smartrecruiters.com/<slug>
+# `uv run jobengine companies verify --fix` checks every board live, corrects the ats/slug when another
+# platform answers, and sets enabled:false (with verify_note) for boards that cannot be found.
+# New companies seen in aggregator apply links land in the DB: `jobengine companies candidates`.
+# categories: ai_native, funded_startup, established, saas_b2b, fintech, consumer, media_audio, remote_first
+# regions: india, uae, remote, us, uk, eu, global
+companies:
+  - {name: Anthropic, ats: greenhouse, slug: anthropic, categories: [ai_native], regions: [us, uk, global], verified_on: '2026-12-12'}
+  - {name: OpenAI, ats: ashby, slug: openai, categories: [ai_native], regions: [us, uk, global], verified_on: '2026-12-12'}
+  - {name: Perplexity, ats: ashby, slug: perplexity, categories: [ai_native, consumer], regions: [us, uk], verified_on: '2026-12-12'}
+  - {name: Cohere, ats: ashby, slug: cohere, categories: [ai_native, saas_b2b], regions: [global], verified_on: '2026-12-12'}
+  - {name: ElevenLabs, ats: ashby, slug: elevenlabs, categories: [ai_native, media_audio, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Runway, ats: ashby, slug: runway, categories: [ai_native, media_audio], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Character.AI, ats: ashby, slug: character, categories: [ai_native, consumer], regions: [us], verified_on: '2026-12-12'}
+  - {name: Harvey, ats: ashby, slug: harvey, categories: [ai_native, saas_b2b], regions: [us, uk], verified_on: '2026-12-12'}
+  - {name: Sierra, ats: ashby, slug: sierra, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Decagon, ats: ashby, slug: decagon, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Writer, ats: ashby, slug: writer, categories: [ai_native, saas_b2b], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Glean, ats: greenhouse, slug: gleanwork, categories: [ai_native, saas_b2b], regions: [us, india], verified_on: '2026-12-12'}
+  - {name: Hebbia, ats: ashby, slug: hebbia, categories: [ai_native, saas_b2b], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Replit, ats: ashby, slug: replit, categories: [ai_native, saas_b2b], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Cursor (Anysphere), ats: ashby, slug: anysphere, categories: [ai_native], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Lovable, ats: ashby, slug: lovable, categories: [ai_native], regions: [eu], verified_on: '2026-12-12'}
+  - {name: Mistral AI, ats: lever, slug: mistral, categories: [ai_native], regions: [eu], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Hugging Face, ats: workable, slug: huggingface, categories: [ai_native, remote_first], regions: [remote, global], verify_note: 'unverified: rate-limited', verified_on: '2026-12-12'}
+  - {name: Synthesia, ats: ashby, slug: synthesia, categories: [ai_native, media_audio], regions: [uk, eu, remote], verified_on: '2026-12-12'}
+  - {name: Notion, ats: ashby, slug: notion, categories: [ai_native, saas_b2b], regions: [us, india, global], verified_on: '2026-12-12'}
+  - {name: Linear, ats: ashby, slug: linear, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Vercel, ats: ashby, slug: vercel, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Supabase, ats: ashby, slug: supabase, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: PostHog, ats: ashby, slug: posthog, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Modal, ats: ashby, slug: modal, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Pinecone, ats: ashby, slug: pinecone, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Weights & Biases, ats: greenhouse, slug: wandb, categories: [ai_native, saas_b2b], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Scale AI, ats: greenhouse, slug: scaleai, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Anyscale, ats: ashby, slug: anyscale, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Together AI, ats: greenhouse, slug: togetherai, categories: [ai_native], regions: [us], verify_note: 'fixed from ashby:together-ai', verified_on: '2026-12-12'}
+  - {name: Fireworks AI, ats: ashby, slug: fireworks-ai, categories: [ai_native], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Granola, ats: ashby, slug: granola, categories: [ai_native, consumer], regions: [uk, us], verified_on: '2026-12-12'}
+  - {name: Clay, ats: ashby, slug: claylabs, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Gamma, ats: ashby, slug: gamma, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Descript, ats: greenhouse, slug: descript, categories: [ai_native, media_audio], regions: [us, remote], verify_note: 'fixed from ashby:descript', verified_on: '2026-12-12'}
+  - {name: Captions, ats: ashby, slug: captions, categories: [ai_native, media_audio], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Pika, ats: ashby, slug: pika, categories: [ai_native, media_audio], regions: [us], verified_on: '2026-12-12'}
+  - {name: Suno, ats: ashby, slug: suno, categories: [ai_native, media_audio], regions: [us], verified_on: '2026-12-12'}
+  - {name: Ideogram, ats: ashby, slug: ideogram, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Krea, ats: ashby, slug: krea, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Luma AI, ats: ashby, slug: lumaai, categories: [ai_native, media_audio], regions: [us], verify_note: 'fixed from ashby:lumalabs', verified_on: '2026-12-12'}
+  - {name: Poolside, ats: ashby, slug: poolside, categories: [ai_native], regions: [eu, us], verified_on: '2026-12-12'}
+  - {name: Cognition, ats: ashby, slug: cognition, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Factory, ats: ashby, slug: factory, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Mercor, ats: ashby, slug: mercor, categories: [ai_native], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Abridge, ats: ashby, slug: abridge, categories: [ai_native], regions: [us], verified_on: '2026-12-12'}
+  - {name: Composio, ats: ashby, slug: composio, categories: [ai_native, saas_b2b], regions: [india, us], verified_on: '2026-12-12'}
+  - {name: LangChain, ats: ashby, slug: langchain, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: LlamaIndex, ats: ashby, slug: llamaindex, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Sarvam AI, ats: ashby, slug: sarvam, categories: [ai_native], regions: [india], verify_note: 'fixed from lever:sarvam', verified_on: '2026-12-12'}
+  - {name: Dust, ats: ashby, slug: dust, categories: [ai_native, saas_b2b], regions: [eu], verify_note: 'fixed from lever:dust', verified_on: '2026-12-12'}
+  - {name: Typeface, ats: greenhouse, slug: typeface, categories: [ai_native, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Jasper, ats: greenhouse, slug: jasper, categories: [ai_native, saas_b2b], regions: [us, remote], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Attio, ats: ashby, slug: attio, categories: [ai_native, saas_b2b], regions: [uk, eu], verified_on: '2026-12-12'}
+  - {name: Raycast, ats: ashby, slug: raycast, categories: [saas_b2b, remote_first], regions: [remote, eu], verified_on: '2026-12-12'}
+  - {name: The Browser Company, ats: ashby, slug: thebrowsercompany, categories: [ai_native, consumer], regions: [us, remote], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Framer, ats: ashby, slug: framer, categories: [saas_b2b], regions: [eu, remote], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Pitch, ats: ashby, slug: pitch, categories: [saas_b2b, remote_first], regions: [eu, remote], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Retool, ats: ashby, slug: retool, categories: [saas_b2b], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Zapier, ats: ashby, slug: zapier, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Figma, ats: greenhouse, slug: figma, categories: [established, saas_b2b], regions: [us, uk, india], verified_on: '2026-12-12'}
+  - {name: Canva, ats: smartrecruiters, slug: canva, categories: [established, consumer], regions: [global], verify_note: 'fixed from lever:canva', verified_on: '2026-12-12'}
+  - {name: Miro, ats: ashby, slug: miro, categories: [established, saas_b2b], regions: [eu, global], verify_note: 'fixed from greenhouse:miro', verified_on: '2026-12-12'}
+  - {name: Airtable, ats: greenhouse, slug: airtable, categories: [established, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Asana, ats: greenhouse, slug: asana, categories: [established, saas_b2b], regions: [us, global], verified_on: '2026-12-12'}
+  - {name: Webflow, ats: greenhouse, slug: webflow, categories: [established, saas_b2b, remote_first], regions: [remote, us], verified_on: '2026-12-12'}
+  - {name: Intercom, ats: greenhouse, slug: intercom, categories: [established, ai_native, saas_b2b], regions: [eu, uk, us], verified_on: '2026-12-12'}
+  - {name: Grammarly, ats: greenhouse, slug: grammarly, categories: [established, ai_native], regions: [us, eu], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Duolingo, ats: greenhouse, slug: duolingo, categories: [established, consumer], regions: [us], verified_on: '2026-12-12'}
+  - {name: Discord, ats: greenhouse, slug: discord, categories: [established, consumer, media_audio], regions: [us], verified_on: '2026-12-12'}
+  - {name: Reddit, ats: greenhouse, slug: reddit, categories: [established, consumer], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Pinterest, ats: greenhouse, slug: pinterest, categories: [established, consumer], regions: [us, global], verified_on: '2026-12-12'}
+  - {name: Dropbox, ats: greenhouse, slug: dropbox, categories: [established, saas_b2b, remote_first], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Airbnb, ats: greenhouse, slug: airbnb, categories: [established, consumer], regions: [us, global], verified_on: '2026-12-12'}
+  - {name: Spotify, ats: lever, slug: spotify, categories: [established, consumer, media_audio], regions: [eu, us, global], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Datadog, ats: greenhouse, slug: datadog, categories: [established, saas_b2b], regions: [us, eu], verified_on: '2026-12-12'}
+  - {name: Cloudflare, ats: greenhouse, slug: cloudflare, categories: [established, saas_b2b], regions: [us, global], verified_on: '2026-12-12'}
+  - {name: MongoDB, ats: greenhouse, slug: mongodb, categories: [established, saas_b2b], regions: [us, india, global], verified_on: '2026-12-12'}
+  - {name: Elastic, ats: greenhouse, slug: elastic, categories: [established, saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: GitLab, ats: greenhouse, slug: gitlab, categories: [established, saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Twilio, ats: greenhouse, slug: twilio, categories: [established, saas_b2b, remote_first], regions: [remote, india], verified_on: '2026-12-12'}
+  - {name: Databricks, ats: greenhouse, slug: databricks, categories: [established, ai_native, saas_b2b], regions: [us, india], verified_on: '2026-12-12'}
+  - {name: Okta, ats: greenhouse, slug: okta, categories: [established, saas_b2b], regions: [us, india], verified_on: '2026-12-12'}
+  - {name: Samsara, ats: greenhouse, slug: samsara, categories: [established, saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Postman, ats: greenhouse, slug: postman, categories: [established, saas_b2b], regions: [india, us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: BrowserStack, ats: greenhouse, slug: browserstack, categories: [established, saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Coursera, ats: greenhouse, slug: coursera, categories: [established, consumer], regions: [us, india], verified_on: '2026-12-12'}
+  - {name: Udemy, ats: greenhouse, slug: udemy, categories: [established, consumer], regions: [us, india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Calendly, ats: greenhouse, slug: calendly, categories: [saas_b2b, remote_first], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Lattice, ats: greenhouse, slug: lattice, categories: [saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Rippling, ats: ashby, slug: rippling, categories: [saas_b2b], regions: [us, india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Deel, ats: ashby, slug: deel, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Remote, ats: greenhouse, slug: remotecom, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Gusto, ats: greenhouse, slug: gusto, categories: [saas_b2b], regions: [us], verified_on: '2026-12-12'}
+  - {name: Superhuman, ats: greenhouse, slug: superhuman, categories: [ai_native, saas_b2b], regions: [us, remote], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Coda, ats: greenhouse, slug: coda, categories: [saas_b2b], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: ClickUp, ats: ashby, slug: clickup, categories: [saas_b2b], regions: [us, global], verified_on: '2026-12-12'}
+  - {name: Headspace, ats: greenhouse, slug: headspace, categories: [consumer, media_audio], regions: [us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Calm, ats: greenhouse, slug: calm, categories: [consumer, media_audio], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Strava, ats: ashby, slug: strava, categories: [consumer], regions: [us, eu], verify_note: 'fixed from greenhouse:strava', verified_on: '2026-12-12'}
+  - {name: SoundCloud, ats: greenhouse, slug: soundcloud71, categories: [consumer, media_audio], regions: [eu, us], verified_on: '2026-12-12'}
+  - {name: Patreon, ats: ashby, slug: patreon, categories: [consumer, media_audio], regions: [us], verify_note: 'fixed from greenhouse:patreon', verified_on: '2026-12-12'}
+  - {name: Substack, ats: ashby, slug: substack, categories: [consumer, media_audio], regions: [us], verified_on: '2026-12-12'}
+  - {name: Vimeo, ats: greenhouse, slug: vimeo, categories: [consumer, media_audio], regions: [us, global], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Roblox, ats: greenhouse, slug: roblox, categories: [established, consumer], regions: [us], verified_on: '2026-12-12'}
+  - {name: Unity, ats: greenhouse, slug: unity3d, categories: [established, saas_b2b], regions: [global], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Sourcegraph, ats: greenhouse, slug: sourcegraph91, categories: [ai_native, remote_first], regions: [remote], verified_on: '2026-12-12'}
+  - {name: Netlify, ats: greenhouse, slug: netlify, categories: [saas_b2b, remote_first], regions: [remote], verified_on: '2026-12-12'}
+  - {name: Grafana Labs, ats: greenhouse, slug: grafanalabs, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Canonical, ats: greenhouse, slug: canonical, categories: [established, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Mozilla, ats: greenhouse, slug: mozilla, categories: [established, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: 1Password, ats: ashby, slug: 1password, categories: [saas_b2b, remote_first], regions: [remote], verified_on: '2026-12-12'}
+  - {name: DuckDuckGo, ats: ashby, slug: duck-duck-go, categories: [consumer, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Hotjar, ats: greenhouse, slug: hotjar, categories: [saas_b2b, remote_first], regions: [remote, eu], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Oyster, ats: ashby, slug: oyster, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Mattermost, ats: greenhouse, slug: mattermost, categories: [saas_b2b, remote_first], regions: [remote], verify_note: 'fixed from lever:mattermost', verified_on: '2026-12-12'}
+  - {name: Buffer, ats: ashby, slug: buffer, categories: [saas_b2b, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Toggl, ats: workable, slug: toggl, categories: [saas_b2b, remote_first], regions: [remote, global], verify_note: 'unverified: rate-limited', verified_on: '2026-12-12'}
+  - {name: Doist, ats: ashby, slug: doist, categories: [saas_b2b, remote_first], regions: [remote, global], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Eightfold AI, ats: lever, slug: eightfold, categories: [ai_native, saas_b2b], regions: [india, us], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Stripe, ats: greenhouse, slug: stripe, categories: [fintech, established], regions: [us, india, global], verified_on: '2026-12-12'}
+  - {name: Plaid, ats: ashby, slug: plaid, categories: [fintech], regions: [us], verify_note: 'fixed from lever:plaid', verified_on: '2026-12-12'}
+  - {name: Ramp, ats: ashby, slug: ramp, categories: [fintech, funded_startup], regions: [us], verified_on: '2026-12-12'}
+  - {name: Brex, ats: greenhouse, slug: brex, categories: [fintech], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Mercury, ats: ashby, slug: mercury, categories: [fintech, remote_first], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Chime, ats: greenhouse, slug: chime, categories: [fintech], regions: [us], verified_on: '2026-12-12'}
+  - {name: Robinhood, ats: greenhouse, slug: robinhood, categories: [fintech, consumer], regions: [us], verified_on: '2026-12-12'}
+  - {name: Coinbase, ats: greenhouse, slug: coinbase, categories: [fintech, remote_first], regions: [remote, india, global], verified_on: '2026-12-12'}
+  - {name: Kraken, ats: ashby, slug: kraken.com, categories: [fintech, remote_first], regions: [remote, global], verified_on: '2026-12-12'}
+  - {name: Monzo, ats: greenhouse, slug: monzo, categories: [fintech, consumer], regions: [uk], verified_on: '2026-12-12'}
+  - {name: Airwallex, ats: ashby, slug: airwallex, categories: [fintech], regions: [global], verify_note: 'fixed from greenhouse:airwallex', verified_on: '2026-12-12'}
+  - {name: Affirm, ats: greenhouse, slug: affirm, categories: [fintech, remote_first], regions: [us, remote], verified_on: '2026-12-12'}
+  - {name: Nubank, ats: greenhouse, slug: nubank, categories: [fintech, consumer], regions: [global], verified_on: '2026-12-12'}
+  - {name: Razorpay, ats: lever, slug: razorpay, categories: [fintech], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: CRED, ats: lever, slug: cred, categories: [fintech, consumer], regions: [india], verified_on: '2026-12-12'}
+  - {name: Groww, ats: greenhouse, slug: groww, categories: [fintech, consumer], regions: [india], verified_on: '2026-12-12'}
+  - {name: PhonePe, ats: greenhouse, slug: phonepe, categories: [fintech, consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Jupiter, ats: lever, slug: jupiter-money, categories: [fintech, consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Zeta, ats: lever, slug: zeta, categories: [fintech, saas_b2b], regions: [india, uae], verified_on: '2026-12-12'}
+  - {name: Slice, ats: greenhouse, slug: slice, categories: [fintech, consumer], regions: [india], verify_note: 'fixed from lever:sliceit', verified_on: '2026-12-12'}
+  - {name: Pine Labs, ats: lever, slug: pinelabs, categories: [fintech], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Upstox, ats: smartrecruiters, slug: upstox, categories: [fintech, consumer], regions: [india], verify_note: 'fixed from lever:upstox', verified_on: '2026-12-12'}
+  - {name: Fi Money (epiFi), ats: lever, slug: epifi, categories: [fintech, consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Smallcase, ats: lever, slug: smallcase, categories: [fintech, consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Jar, ats: ashby, slug: jar, categories: [fintech, consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Tabby, ats: greenhouse, slug: tabby, categories: [fintech, consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Tamara, ats: greenhouse, slug: tamara, categories: [fintech, consumer], regions: [uae], verified_on: '2026-12-12'}
+  - {name: Sarwa, ats: lever, slug: sarwa, categories: [fintech, consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Ziina, ats: ashby, slug: ziina, categories: [fintech, consumer], regions: [uae], verified_on: '2026-12-12'}
+  - {name: Baraka, ats: lever, slug: baraka, categories: [fintech, consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Meesho, ats: lever, slug: meesho, categories: [consumer, funded_startup], regions: [india], verified_on: '2026-12-12'}
+  - {name: ShareChat, ats: lever, slug: sharechat, categories: [consumer, media_audio], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Dream Sports, ats: lever, slug: dreamsports, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Unacademy, ats: smartrecruiters, slug: unacademy, categories: [consumer], regions: [india], verify_note: 'fixed from lever:unacademy', verified_on: '2026-12-12'}
+  - {name: Freshworks, ats: smartrecruiters, slug: Freshworks, categories: [established, saas_b2b], regions: [india, global], verified_on: '2026-12-12'}
+  - {name: Atlan, ats: ashby, slug: atlan, categories: [saas_b2b, remote_first], regions: [india, remote], verified_on: '2026-12-12'}
+  - {name: Chargebee, ats: lever, slug: chargebee, categories: [saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Whatfix, ats: smartrecruiters, slug: whatfix, categories: [saas_b2b, ai_native], regions: [india], verify_note: 'fixed from lever:whatfix', verified_on: '2026-12-12'}
+  - {name: Mindtickle, ats: lever, slug: mindtickle, categories: [saas_b2b], regions: [india], verified_on: '2026-12-12'}
+  - {name: InMobi, ats: greenhouse, slug: inmobi, categories: [established], regions: [india], verify_note: 'fixed from lever:inmobi', verified_on: '2026-12-12'}
+  - {name: Glance, ats: greenhouse, slug: glance, categories: [consumer, ai_native], regions: [india], verify_note: 'fixed from lever:glance', verified_on: '2026-12-12'}
+  - {name: Rapido, ats: lever, slug: rapido, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Urban Company, ats: lever, slug: urbancompany, categories: [consumer], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Cult.fit, ats: lever, slug: curefit, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Zepto, ats: lever, slug: zepto, categories: [consumer, funded_startup], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Spinny, ats: lever, slug: spinny, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: MPL, ats: lever, slug: mpl, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: HighRadius, ats: greenhouse, slug: highradius, categories: [saas_b2b, fintech], regions: [india], verify_note: 'fixed from lever:highradius', verified_on: '2026-12-12'}
+  - {name: Kuku FM, ats: lever, slug: kukufm, categories: [consumer, media_audio], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Pocket FM, ats: lever, slug: pocketfm, categories: [consumer, media_audio], regions: [india], verified_on: '2026-12-12'}
+  - {name: Headout, ats: ashby, slug: headout, categories: [consumer], regions: [india, global], verify_note: 'fixed from lever:headout', verified_on: '2026-12-12'}
+  - {name: Plum, ats: ashby, slug: plum, categories: [saas_b2b, fintech], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Classplus, ats: lever, slug: classplus, categories: [saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: MoEngage, ats: lever, slug: moengage, categories: [saas_b2b], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: CleverTap, ats: lever, slug: clevertap, categories: [saas_b2b], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: LeadSquared, ats: lever, slug: leadsquared, categories: [saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Darwinbox, ats: lever, slug: darwinbox, categories: [saas_b2b], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Hevo Data, ats: lever, slug: hevodata, categories: [saas_b2b], regions: [india], verified_on: '2026-12-12'}
+  - {name: Swiggy, ats: smartrecruiters, slug: swiggy, categories: [consumer], regions: [india], verify_note: 'fixed from lever:swiggy', verified_on: '2026-12-12'}
+  - {name: Lenskart, ats: lever, slug: lenskart, categories: [consumer], regions: [india, uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Nykaa, ats: lever, slug: nykaa, categories: [consumer], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Ola Krutrim, ats: lever, slug: krutrim, categories: [ai_native], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Juspay, ats: lever, slug: juspay, categories: [fintech, saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Setu, ats: lever, slug: setu, categories: [fintech, saas_b2b], regions: [india], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Careem, ats: greenhouse, slug: careem, categories: [consumer], regions: [uae], verified_on: '2026-12-12'}
+  - {name: Kitopi, ats: lever, slug: kitopi, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Property Finder, ats: lever, slug: propertyfinder, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Dubizzle Group, ats: greenhouse, slug: dubizzle, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Anghami, ats: lever, slug: anghami, categories: [consumer, media_audio], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Huspy, ats: ashby, slug: huspy, categories: [funded_startup, fintech], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Deriv, ats: workable, slug: deriv, categories: [fintech], regions: [uae, global], enabled: false, verify_note: 'unverified: rate-limited', verified_on: '2026-12-12'}
+  - {name: Calo, ats: lever, slug: calo, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+  - {name: Noon, ats: greenhouse, slug: noon, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}

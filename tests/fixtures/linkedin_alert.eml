@@ -1,0 +1,12 @@
+From: Job Alerts <jobalerts-noreply@example.com>
+To: someone@example.com
+Subject: 3 new jobs for Lead Product Designer
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body>
+<p>Lead Product Designer</p><p>Acme AI · Bengaluru</p>
+<a href="https://www.linkedin.com/comm/jobs/view/4000000001/?trackingId=abc&amp;refId=x">View job</a>
+<p>Senior Product Designer</p><p>Beta · Remote</p>
+<a href="https://jobs.lever.co/beta/abc-123?source=alert">Apply</a>
+</body></html>

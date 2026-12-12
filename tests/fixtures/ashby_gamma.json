@@ -1,0 +1,11 @@
+{"jobs": [
+  {"id": "g1", "title": "Staff Product Designer", "location": "Remote", "secondaryLocations": [],
+   "isRemote": true, "workplaceType": "Remote", "isListed": true, "publishedAt": "2026-12-05T00:00:00Z",
+   "jobUrl": "https://jobs.ashbyhq.com/gamma/g1", "applyUrl": "https://jobs.ashbyhq.com/gamma/g1/application",
+   "descriptionPlain": "Design AI-native workflows.",
+   "compensation": {"compensationTierSummary": "$180K – $220K • 0.1% – 0.2%",
+     "summaryComponents": [
+       {"compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 180000, "maxValue": 220000},
+       {"compensationType": "EquityPercentage", "minValue": 0.1, "maxValue": 0.2}]}},
+  {"id": "g2", "title": "Hidden role", "location": "Remote", "isListed": false, "jobUrl": "x", "descriptionPlain": ""}
+]}

@@ -1,0 +1,11 @@
+.env
+.browser-profile/
+runs/
+data/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.claude/settings.local.json
+assets/designed_resume.pdf

@@ -1,0 +1,109 @@
+# Master resume — the ONLY source of facts for resumes, cover letters and form answers (rule R1).
+# Edit facts here; never in generated documents.
+name: Vishnu R Prem
+email: vishnurprem@gmail.com        # central contact email (provisional — see confirmations below)
+phone: "+91 949 636 9244"
+location: Trivandrum, Kerala, India
+website: https://www.vishnurprem.com/
+linkedin: https://www.linkedin.com/in/vishnurp
+
+# Things that must be confirmed by Vishnu before any submit or outgoing email (Phase 4 gate).
+confirmations:
+  email_confirmed: true             # confirmed by Vishnu on 2026-12-12
+  notice_period_confirmed: true     # confirmed by Vishnu on 2026-12-12: Immediate
+
+# Availability — configurable. Never claim anything here as fact in an application
+# while it is marked provisional / pending.
+availability:
+  earliest_start_date: 2027-01-01   # confirmed by Vishnu on 2026-12-12
+  earliest_start_date_status: confirmed
+  notice_period: Immediate
+  notice_period_status: confirmed
+
+headline_variants:
+  - Lead Product Designer
+  - Senior Product Designer
+  - AI Product Designer
+  - Design Lead
+summary: >
+  Product design leader with 10+ years designing and shipping digital products across
+  consumer, B2B and AI platforms. I own products end to end, from UX strategy to working
+  coded prototypes that engineering and QA build from. Designed Polaris, an AI staffing
+  product that secured $5M in seed funding. Built the first India-based design team at
+  Proicere Digital and shipped an AI-built admin panel that is still in production.
+experience:
+  - title: Product Design Lead
+    company: SpeedRadio
+    start: 2025-10
+    end: present
+    bullets:
+      - Own end-to-end product design for a social audio platform across iOS, Android and web, working directly with the founders.
+      - Define the UX strategy, design system and interaction patterns for audio discovery, playback, creator tools, social features and onboarding.
+      - Ship prototypes as working code to the front-end team; QA uses the same prototypes to understand functionality and design intent.
+      - Partner with leadership, product and engineering on rapid prototyping, release readiness and growth work on acquisition, engagement and retention.
+      - Manage and mentor one product designer.
+  - title: Product Design Lead
+    company: Proicere Digital
+    start: 2023-12
+    end: 2025-10
+    bullets:
+      - Built and scaled the company's first India-based product design team and its global UX processes.
+      - Designed and shipped the BAM admin panel using AI-assisted development; it is still in production.
+      - Defined UX strategy across B2B and B2C platforms in construction tech, customs and digital twins.
+      - Led design of ProTwin, a web and Unreal Engine framework, including its design system and UX architecture.
+      - Improved engineering efficiency by 30% through a streamlined design-to-development handoff.
+      - Designed a B2C equestrian learning app, improving design scalability by 35%.
+      - Mentored designers and front-end developers.
+  - title: Lead Product Designer
+    company: LogicPlum
+    start: 2021-07
+    end: 2023-12
+    bullets:
+      - Designed Polaris, an AI staffing product that secured $5M in seed funding.
+      - Led product design for AI-driven healthcare, defense and hiring platforms, balancing innovation with feasibility.
+      - Received the Design Dynamo Award, Balance Brigade Award and multiple Best Performer Awards.
+  - title: Founder and Chief Creative Officer
+    company: The Legendary Studios
+    start: 2021-01
+    end: 2021-07
+    bullets:
+      - Founded a media and design studio; led brand identity, digital strategy and creative execution.
+  - title: Product Designer
+    company: iGDS Technologies
+    start: 2014-09
+    end: 2020-12
+    bullets:
+      - Led UI/UX design from requirements to final product, with user research and rapid prototyping in Agile and Lean UX teams.
+      - Won the Best Employee Award three times for innovation and design leadership.
+earlier_line: "Social media roles at MRM//McCann (Intel India) and Phykon Solutions, 2012–2014."
+skills:
+  - Product and UX strategy
+  - Design systems
+  - Interaction design
+  - Information architecture
+  - User research and usability testing
+  - Accessibility
+  - AI-assisted prototyping
+  - Coded prototypes and front-end handoff
+  - Design leadership and mentoring
+tools: [Figma, AI-assisted development tools, Adobe Creative Suite, Miro, Jira, Slack]
+certifications:
+  - "Interaction Design Foundation (2025): AI for Designers; UX Management: Strategy and Tactics; Accessibility: How to Design for All; Mobile UX Strategy; Human-Computer Interaction"
+education:
+  - "B.Tech, Mechanical Engineering — Sarabhai Institute of Science and Technology (CUSAT), 2012"
+also:
+  - Directed ad films for Lulu Group, Kalyan Developers and HyperVerge.
+proof_points:   # the only facts a cover letter may lead with
+  - Polaris, an AI staffing product, secured $5M in seed funding
+  - Ships prototypes as working code; front-end builds from them and QA tests against them (SpeedRadio)
+  - Shipped the BAM admin panel with AI-assisted development; still in production (Proicere Digital)
+  - Built Proicere Digital's first India-based design team
+  - Owns social-audio product design end to end across iOS, Android and web, working with founders
+
+# Portfolio projects that may be recommended per role. Names/descriptions derived only from facts above.
+portfolio_projects:
+  - {name: Polaris, company: LogicPlum, tags: [ai, b2b, hiring, saas, funded-startup]}
+  - {name: SpeedRadio social audio app, company: SpeedRadio, tags: [consumer, social, audio, mobile, coded-prototypes]}
+  - {name: BAM admin panel, company: Proicere Digital, tags: [b2b, admin, ai-assisted-development, shipped]}
+  - {name: ProTwin, company: Proicere Digital, tags: [digital-twin, design-system, 3d, b2b]}
+  - {name: Equestrian learning app, company: Proicere Digital, tags: [consumer, b2c, learning, mobile]}

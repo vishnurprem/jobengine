@@ -1,0 +1,22 @@
+# Reusable form answers (rule R6: anything not answerable from here or the cover letter is left
+# blank and flagged). A value of null means "do not answer — flag for Vishnu".
+current_location: Trivandrum, Kerala, India
+notice_period: Immediate             # confirmed 2026-12-12; dropdown fallback: "15 days or less"
+earliest_start_date: 2027-01-01      # confirmed 2026-12-12
+current_ctc_inr: 3500000
+expected_ctc_inr: 5000000            # NOTE: decision 9 says min ₹45L / preferred ₹60L+ — confirm
+expected_salary_dubai_aed_month: 30000
+expected_salary_dubai_aed_year: 360000
+expected_salary_remote_global_usd_year: 72000
+expected_salary_remote_india_inr_year: 5000000
+open_to_relocate_dubai: true
+needs_visa_sponsorship_outside_india: true
+work_authorization: India citizen; requires sponsorship elsewhere
+gender: Male
+disability: "No"
+veteran: "No"
+how_did_you_hear: Google         # if not a dropdown option: closest match, else "Job board"
+years_of_experience: 10+
+portfolio_url: https://www.vishnurprem.com/
+linkedin_url: https://www.linkedin.com/in/vishnurp
+# Email is NOT duplicated here: it is read from profile.yaml (single source).

@@ -1,0 +1,6 @@
+[{"id": "abc-123", "text": "Senior Product Designer", "hostedUrl": "https://jobs.lever.co/beta/abc-123",
+  "applyUrl": "https://jobs.lever.co/beta/abc-123/apply", "createdAt": 1796000000000,
+  "categories": {"location": "Bengaluru", "allLocations": ["Bengaluru", "Remote - India"]},
+  "workplaceType": "hybrid", "descriptionPlain": "Lead end-to-end product design.",
+  "lists": [{"text": "Requirements", "content": "<li>8+ years</li><li>Figma</li>"}],
+  "salaryRange": {"min": 4500000, "max": 6000000, "currency": "INR", "interval": "per-year-salary"}}]

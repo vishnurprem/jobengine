@@ -1,0 +1,7 @@
+{"jobs": [
+  {"id": 101, "title": "Lead Product Designer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/101",
+   "location": {"name": "Bengaluru, India"}, "first_published": "2026-12-01T10:00:00Z",
+   "content": "&lt;p&gt;Own &lt;strong&gt;design systems&lt;/strong&gt; and ship coded prototypes.&lt;/p&gt;"},
+  {"id": 102, "title": "Senior Software Engineer", "absolute_url": "https://boards.greenhouse.io/acme/jobs/102",
+   "location": {"name": "Remote"}, "updated_at": "2026-12-02T10:00:00Z", "content": "&lt;p&gt;Code.&lt;/p&gt;"}
+]}
