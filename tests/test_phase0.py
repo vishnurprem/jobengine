@@ -10,8 +10,7 @@ from typer.testing import CliRunner
 from jobengine.cli import app
 from jobengine.config import CONFIG_DIR, load_config
 from jobengine.db import Application, EventLog, Job, Status, get_engine, log_event, migrate, set_status
-from jobengine.phases import PhaseLocked
-from jobengine.submit import submit
+from jobengine.submit import assert_submittable
 
 runner = CliRunner()
 
@@ -109,19 +108,22 @@ def test_events_are_append_only(session):
         session.commit()
 
 
-def test_submit_locked_even_when_approved(session):
+def test_submit_requires_owner_approval(session):
     a = _app(session)
+    with pytest.raises(PermissionError):
+        assert_submittable(a)
     set_status(session, a, Status.approved, by_owner=True)
-    with pytest.raises(PhaseLocked):
-        submit(a)
+    assert_submittable(a)            # Phase 4 + approved by owner: allowed
 
 
 def test_cli_help_and_gates():
     r = runner.invoke(app, ["--help"])
     assert r.exit_code == 0 and "submit" in r.output
     assert runner.invoke(app, ["check-config"]).exit_code == 0
-    r = runner.invoke(app, ["submit"])
-    assert r.exit_code == 2 and "Phase 4" in r.output
+    r = runner.invoke(app, ["run-daily"])
+    assert r.exit_code == 2 and "Phase 5" in r.output
+    r = runner.invoke(app, ["approve", "1"])            # not an interactive terminal: refused
+    assert r.exit_code == 2
 
 
 def test_no_auto_approve_anywhere():

@@ -4,7 +4,8 @@ current_location: Trivandrum, Kerala, India
 notice_period: Immediate             # confirmed 2026-12-12; dropdown fallback: "15 days or less"
 earliest_start_date: 2027-01-01      # confirmed 2026-12-12
 current_ctc_inr: 3500000
-expected_ctc_inr: 5000000            # NOTE: decision 9 says min ₹45L / preferred ₹60L+ — confirm
+expected_ctc_inr: 5000000            # ₹50 LPA — confirmed by Vishnu on 2026-12-12
+expected_ctc_confirmed: true         # India forms leave expected CTC blank (and wait for you) until true
 expected_salary_dubai_aed_month: 30000
 expected_salary_dubai_aed_year: 360000
 expected_salary_remote_global_usd_year: 72000
@@ -19,4 +20,7 @@ how_did_you_hear: Google         # if not a dropdown option: closest match, else
 years_of_experience: 10+
 portfolio_url: https://www.vishnurprem.com/
 linkedin_url: https://www.linkedin.com/in/vishnurp
+# Answers for common optional questions. null = leave blank and ask you.
+portfolio_password_note: null     # e.g. "Not password-protected" — never put an actual password here
+sms_updates_consent: null         # "Yes" or "No" (text-message updates about an application)
 # Email is NOT duplicated here: it is read from profile.yaml (single source).

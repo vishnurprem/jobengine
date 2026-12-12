@@ -434,34 +434,200 @@ def render() -> None:
 
 @app.command()
 def prefill() -> None:
+    """How prefill works: plan -> fill in your browser -> mark ready. Never submits."""
     _locked(3, "prefill")
+    console.print(
+        "1. jobengine fill-plan <job_id> --fields fields.json --url <form url>\n"
+        "   (fields.json: the form's questions, read from the page by Claude in Chrome)\n"
+        "2. The form is filled in your own Chrome from fill_plan.json; flagged questions stay blank.\n"
+        "3. jobengine mark-prefilled <job_id> --screenshot <png>   -> status 'ready' for your review.\n"
+        "Submit stays yours: nothing in JobEngine clicks Submit.")
+
+
+@app.command("fill-plan")
+def fill_plan(job_id: int, fields: str = typer.Option(..., help="JSON list of {label,type,required,options}"),
+              url: str = typer.Option(..., help="Application form URL")) -> None:
+    """Map each form question to an answer from profile.yaml / form_answers.yaml; flag the rest (R6)."""
+    _locked(3, "fill-plan")
+    import json
+    from pathlib import Path
+
+    from sqlmodel import select
+
+    from .db import Application
+    from .prefill import FormField, save_plan
+
+    cfg = load_config()
+    raw = json.loads(Path(fields).read_text(encoding="utf-8"))
+    with _session() as s:
+        app_row = s.exec(select(Application).where(Application.job_id == job_id)).first()
+        if not app_row or not app_row.resume_path:
+            console.print("[red]Tailor this job first (no resume).[/red]")
+            raise typer.Exit(1)
+        out_dir = Path(app_row.resume_path).parent
+        plan = save_plan(s, cfg, job_id, [FormField(**f) for f in raw], out_dir, url)
+    t = Table(title=f"{plan['company']} — {plan['title']}")
+    for c in ("Question", "Answer", "From", "Note"):
+        t.add_column(c, overflow="fold")
+    for a in plan["answers"]:
+        val = "[red]— blank —[/red]" if a["value"] is None else str(a["value"])[:80]
+        t.add_row(("* " if a["required"] else "") + a["label"], val, a["source"], a["note"])
+    console.print(t)
+    if plan["required_unanswered"]:
+        console.print(f"[yellow]Required but unanswered → needs_input: {plan['required_unanswered']}[/yellow]")
+    console.print(f"Saved {out_dir / 'fill_plan.json'}")
+
+
+@app.command("mark-prefilled")
+def mark_prefilled_cmd(job_id: int, screenshot: str = typer.Option(None)) -> None:
+    """Record that the form is filled in the browser (not submitted); queue it for your review."""
+    _locked(3, "mark-prefilled")
+    from .prefill import mark_prefilled
+
+    with _session() as s:
+        try:
+            a = mark_prefilled(s, load_config(), job_id, screenshot)
+        except ValueError as e:
+            console.print(f"[red]{e}[/red]")
+            raise typer.Exit(1) from e
+        console.print(f"job {job_id}: {a.status}")
 
 
 @app.command()
 def review() -> None:
+    """List applications waiting for you: documents, fill plan, flagged questions, screenshot."""
     _locked(3, "review")
+    import json
+
+    from sqlmodel import select
+
+    from .db import Application, Job, Status
+
+    with _session() as s:
+        rows = s.exec(select(Application).where(Application.status.in_(
+            [Status.tailored, Status.ready, Status.needs_input]))).all()
+        if not rows:
+            console.print("Nothing waiting for review.")
+            return
+        t = Table(title="Waiting for you")
+        for c in ("Job", "Company / role", "Status", "Flagged", "Files"):
+            t.add_column(c, overflow="fold")
+        for a in sorted(rows, key=lambda r: (r.status != Status.ready, r.job_id)):
+            j = s.get(Job, a.job_id)
+            flagged = json.loads(a.flagged_questions_json or "[]")
+            files = "\n".join(x for x in (a.resume_path, a.cover_path, a.prefill_screenshot) if x)
+            t.add_row(str(a.job_id), f"{j.client_company or j.company}\n{j.title}", str(a.status),
+                      "\n".join(str(f)[:60] for f in flagged[:5]) or "-", files)
+        console.print(t)
+
+
+def _owner_terminal() -> None:
+    """Approval is the owner's act (R2): require an interactive terminal, so no script or agent can pipe a yes."""
+    import sys
+
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        console.print("[red]Approve/reject only from your own terminal or the dashboard (jobengine serve).[/red]")
+        raise typer.Exit(2)
 
 
 @app.command()
 def approve(ids: list[int]) -> None:
-    """Approve applications (owner only)."""
+    """Approve applications (owner only, interactive). Then `jobengine submit` or the dashboard applies them."""
     _locked(4, "approve")
+    _owner_terminal()
+    from .db import Status, set_status
+
+    with _session() as s:
+        for jid in ids:
+            a = s.exec(select(Application).where(Application.job_id == jid)).first()
+            if not a:
+                console.print(f"job {jid}: not found")
+                continue
+            if not typer.confirm(f"Approve job {jid} ({a.status}) for automatic submission?"):
+                continue
+            set_status(s, a, Status.approved, by_owner=True, detail="approved in terminal")
+        s.commit()
 
 
 @app.command()
 def reject(ids: list[int], reason: str = typer.Option(..., "--reason")) -> None:
+    """Mark jobs as not interested (owner only, interactive)."""
     _locked(4, "reject")
+    _owner_terminal()
+    from .db import Status, set_status
+
+    with _session() as s:
+        for jid in ids:
+            a = s.exec(select(Application).where(Application.job_id == jid)).first()
+            if a:
+                set_status(s, a, Status.rejected, by_owner=True, detail=reason)
+        s.commit()
 
 
 @app.command()
-def submit() -> None:
-    """Submit approved applications."""
+def submit(ids: list[int] = typer.Argument(None),
+           dry_run: bool = typer.Option(False, "--dry-run",
+                                        help="Fill the forms in a visible window; never submit")) -> None:
+    """Apply to approved jobs (all approved if no ids). --dry-run fills without submitting, any status."""
     _locked(4, "submit")
+    import time
+
+    from . import apply as worker
+    from .db import Status
+
+    with _session() as s:
+        if not ids:
+            ids = [a.job_id for a in s.exec(select(Application).where(Application.status == Status.approved)).all()]
+    if not ids:
+        console.print("Nothing approved.")
+        return
+    worker.enqueue(ids, dry_run=dry_run)
+    shown = 0
+    while worker.STATE.running:
+        time.sleep(2)
+        log = list(worker.STATE.log)[::-1]
+        for line in log[shown:]:
+            console.print(f"{line['ts']} #{line['job']} {line['msg']}")
+        shown = len(log)
+    for line in list(worker.STATE.log)[::-1][shown:]:
+        console.print(f"{line['ts']} #{line['job']} {line['msg']}")
+
+
+@app.command()
+def serve(port: int = typer.Option(8765), no_open: bool = typer.Option(False, "--no-open")) -> None:
+    """Open the dashboard app: filter, pick, tailor, approve & apply, track status."""
+    from .web import serve as run_server
+
+    run_server(port, open_browser=not no_open)
+
+
+@app.command()
+def picks(n: int = typer.Option(30)) -> None:
+    """Jobs matching the filters saved in the dashboard (data/filters.json)."""
+    from .dashboard import collect
+
+    with _session() as s:
+        data = collect(s, load_config())
+    rows = sorted([j for j in data["jobs"] if j["match"]], key=lambda j: -(j["score"] or 0))[:n]
+    t = Table("#", "score", "company", "title", "location", "status")
+    for j in rows:
+        t.add_row(str(j["id"]), str(j["score"]), j["company"], j["title"], j["location"][:30], j["status"])
+    console.print(t)
+    console.print(f"Filters: {data['filters']}")
 
 
 @app.command("mark-applied")
-def mark_applied(app_id: int) -> None:
+def mark_applied(job_id: int) -> None:
+    """Record an application you submitted yourself."""
     _locked(4, "mark-applied")
+    from .db import Status, set_status, utcnow
+
+    with _session() as s:
+        a = s.exec(select(Application).where(Application.job_id == job_id)).first()
+        a.applied_at = a.applied_at or utcnow()
+        set_status(s, a, Status.applied, detail="applied by owner (manual)")
+        s.commit()
+    console.print(f"job {job_id}: applied")
 
 
 @app.command("run-daily")

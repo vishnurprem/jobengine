@@ -25,7 +25,14 @@ ACCOUNT_SITES = {
     "linkedin.com": "LinkedIn", "naukri.com": "Naukri", "instahyre.com": "Instahyre", "bayt.com": "Bayt",
     "wellfound.com": "Wellfound", "angel.co": "Wellfound", "weekday.works": "Weekday",
     "welcometothejungle.com": "Welcome to the Jungle", "workatastartup.com": "YC Work at a Startup",
+    "indeed.com": "Indeed", "indeed.co.in": "Indeed", "glassdoor.com": "Glassdoor", "glassdoor.co.in": "Glassdoor",
+    "foundit.in": "Foundit", "iimjobs.com": "iimjobs", "cutshort.io": "Cutshort", "hirist.tech": "Hirist",
 }
+
+
+def site_slug(name: str | None) -> str:
+    """'LinkedIn' -> 'linkedin', used as the job's source so the dashboard can filter by it."""
+    return re.sub(r"[^a-z0-9]+", "", (name or "").lower()) or "import"
 JOB_LINK = re.compile(
     r"https?://(?:[\w-]+\.)?(?:linkedin\.com/(?:comm/)?jobs/view/\d+|naukri\.com/job-listings-[\w-]+|"
     r"instahyre\.com/job-[\w-]+|bayt\.com/[\w/-]*jobs/[\w-]+|wellfound\.com/jobs/[\w-]+|"
@@ -81,9 +88,11 @@ def import_url(session: Session, url: str) -> tuple[str, int]:
 
 def import_jd(session: Session, text: str, *, url: str | None, company: str, title: str,
               location: str | None) -> int:
-    raw = RawJob(site="import", source_url=clean_url(url) if url else f"manual:{company}:{title}",
+    platform = account_site(url) if url else None
+    raw = RawJob(site=site_slug(platform) if platform else "import",
+                 source_url=clean_url(url) if url else f"manual:{company}:{title}",
                  apply_url=url, company=company, title=title, location=location, description=text.strip(),
-                 extra={"imported_from": account_site(url) if url else "manual"})
+                 extra={"imported_from": platform or "manual"})
     new, _ = store_raw_jobs(session, [raw])
     session.commit()
     return new

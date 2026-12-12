@@ -36,7 +36,33 @@ def _annual_inr_max(job: Job):
         return None
 
 
-def collect(session: Session, cfg: Config) -> dict:
+def _app_details(a: Application | None) -> dict:
+    from .web import rel
+
+    if a is None:
+        return {}
+    plan = []
+    if a.resume_path:
+        pf = Path(a.resume_path).parent / "fill_plan.json"
+        if pf.exists():
+            try:
+                plan = [{"q": x["label"], "a": x["value"], "src": x["source"]}
+                        for x in json.loads(pf.read_text(encoding="utf-8")).get("answers", [])]
+            except (ValueError, KeyError):
+                plan = []
+    return {"approved_at": a.approved_at.isoformat(timespec="minutes") if a.approved_at else "",
+            "resume": rel(a.resume_path), "cover": rel(a.cover_path),
+            "prefill_shot": rel(a.prefill_screenshot), "confirm_shot": rel(a.confirm_screenshot),
+            "flagged": json.loads(a.flagged_questions_json or "[]"), "plan": plan,
+            "follow_up": a.follow_up_at.date().isoformat() if a.follow_up_at else ""}
+
+
+def collect(session: Session, cfg: Config, live: bool = False) -> dict:
+    from .apply import form_url
+    from .filters import load as load_filters
+    from .filters import matches
+
+    flt = load_filters()
     t = cfg.targeting
     scores = {s.job_id: s for s in session.exec(select(Score)).all()}
     apps = {a.job_id: a for a in session.exec(select(Application)).all()}
@@ -76,9 +102,25 @@ def collect(session: Session, cfg: Config) -> dict:
             "model": s.model if s else "", "apply_url": j.apply_url or "", "source_url": j.source_url,
             "applied_at": a.applied_at.isoformat() if a and a.applied_at else "",
             "notes": a.notes if a and a.notes else "",
+            "app": _app_details(a), "form": dict(zip(("ats", "url"), form_url(j), strict=True)),
         })
+        jobs[-1]["match"], jobs[-1]["miss"] = matches(jobs[-1], flt)
     events = session.exec(select(EventLog).order_by(EventLog.id.desc()).limit(300)).all()
     job_by_app = {a.id: a.job_id for a in apps.values()}
+    app_job = {a.id: a.job_id for a in apps.values()}
+    per_job: dict[int, list] = {}
+    for e in session.exec(select(EventLog).where(EventLog.application_id.is_not(None))
+                          .order_by(EventLog.id.desc())).all():
+        jid = app_job.get(e.application_id)
+        if jid is not None and len(per_job.setdefault(jid, [])) < 12:
+            try:
+                d = json.loads(e.detail)
+            except ValueError:
+                d = {"detail": e.detail}
+            per_job[jid].append({"ts": e.ts.strftime("%d %b %H:%M") if e.ts else "", "type": e.type,
+                                 "detail": _event_text(e.type, d)})
+    for j in jobs:
+        j["history"] = per_job.get(j["id"], [])
     titles = {j["id"]: f'{j["company"]} — {j["title"]}' for j in jobs}
     ev = []
     for e in events:
@@ -113,6 +155,9 @@ def collect(session: Session, cfg: Config) -> dict:
                           CompanyCandidate.promoted == False)).all())},  # noqa: E712
         "last_run": last_log, "pending": pending,
         "scorer": Counter(j["model"].split("/")[0] for j in jobs if j["model"]).most_common(),
+        "filters": flt.model_dump(), "live": live,
+        "buckets": sorted({j["bucket"] for j in jobs if j["bucket"]}),
+        "cap": t.max_per_site_per_day,
     }
 
 

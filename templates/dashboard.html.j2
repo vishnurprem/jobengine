@@ -96,6 +96,43 @@ tr:last-child td{border-bottom:0}
 .hbar .fill{height:100%;background:var(--faint)}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted)}
 .more{text-align:center;margin-top:10px}
+/* live app */
+button.btn{background:var(--panel);cursor:pointer;font:inherit;font-size:13px}
+button.btn:hover{border-color:var(--faint)}
+button.btn.primary{background:var(--ink);color:var(--panel)}
+button.btn.danger{color:var(--bad)}
+button.btn:disabled{opacity:.5;cursor:default}
+.hbtns{margin-left:auto;display:flex;gap:8px;align-items:center}
+.st{display:inline-block;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:550;background:var(--chip);color:var(--muted);text-transform:capitalize}
+.st.good{background:var(--good-soft);color:var(--good)}.st.acc{background:var(--accent-soft);color:var(--accent)}
+.st.warn{background:var(--warn-soft);color:var(--warn)}.st.bad{background:var(--bad-soft);color:var(--bad)}
+.pick{width:18px;height:18px;accent-color:var(--accent);margin:0;flex:none;min-width:0}
+.job summary.live{grid-template-columns:22px 52px 1fr auto}
+.appbox{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:860px){.appbox{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.acts input,.acts select{flex:1;min-width:160px;font-size:13px;padding:6px 9px}
+.plan td{padding:4px 8px;font-size:12.5px}.plan td:first-child{color:var(--muted);width:45%}
+.hist{font-size:12px;color:var(--muted);margin:0;padding-left:16px}.hist li{margin:2px 0}
+.worker{display:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:16px;font-size:13px}
+.worker.on{display:block;border-color:var(--accent)}
+.worker .log{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--muted);max-height:96px;overflow:auto;margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.3}}
+.filters{margin-bottom:14px}.filters summary{cursor:pointer;padding:10px 14px;font-weight:550;font-size:13.5px}
+.fgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:4px 14px 14px}
+@media (max-width:860px){.fgrid{grid-template-columns:1fr 1fr}}
+.fgrid label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.fgrid .checks{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink)}
+.fgrid .checks label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:12.5px}
+.fgrid input[type=checkbox]{flex:none;min-width:0}
+.fgrid input{min-width:0}
+.bulk{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--panel);border-radius:12px;
+  padding:10px 14px;display:none;gap:10px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:10}
+.bulk.on{display:flex}.bulk button.btn{background:transparent;color:var(--panel);border-color:#ffffff40}
+.bulk button.btn.primary{background:var(--panel);color:var(--ink)}
+.toast{position:fixed;right:18px;top:18px;background:var(--ink);color:var(--panel);padding:10px 14px;border-radius:10px;
+  font-size:13px;display:none;max-width:420px;z-index:20}.toast.on{display:block}
 </style>
 </head>
 <body>
@@ -105,7 +142,29 @@ tr:last-child td{border-bottom:0}
     <span class="pill accent">Phase {{ d.phase }}</span>
     <span class="meta">Updated {{ d.generated }}{% if d.last_run.date %} · last run {{ d.last_run.date }}{% endif %}</span>
     <span class="meta" id="scorer"></span>
+    {% if live %}<span class="hbtns"><span class="meta" id="discmsg"></span>
+      <button class="btn" id="discover">Find new jobs</button></span>{% endif %}
   </header>
+  {% if live %}
+  <section class="worker" id="worker"></section>
+  <details class="panel filters" id="filters"><summary>My filters <span class="meta" id="fsum"></span></summary>
+    <div class="fgrid" id="fgrid"></div></details>
+  <details class="panel filters" id="addjob"><summary>Add a job from LinkedIn, Naukri, Indeed or any link
+    <span class="meta">· paste it here and it gets scored, tailored and tracked like the rest</span></summary>
+    <div class="fgrid">
+      <label style="grid-column:1/3">Job link<input id="a-url" placeholder="https://www.linkedin.com/jobs/view/… or an employer careers link"></label>
+      <label>Company<input id="a-co"></label><label>Job title<input id="a-ti"></label>
+      <label style="grid-column:1/-1">Job description (needed for LinkedIn, Naukri, Indeed and other sign-in sites — copy the whole description from the page)
+        <textarea id="a-tx" rows="6" style="font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px"></textarea></label>
+      <label>Location<input id="a-lo" placeholder="e.g. Bengaluru, India · Remote"></label>
+      <label style="justify-content:flex-end"><span><button class="btn primary" id="a-go">Add job</button></span></label>
+      <p class="meta" style="grid-column:1/-1;margin:0">JobEngine never logs in to or scrapes LinkedIn, Naukri or Indeed (account-restriction risk).
+        You find the job there; JobEngine scores it and tailors your resume. To have it applied automatically, paste the employer's own
+        application link on the job card (LinkedIn's “Apply on company website”); Easy Apply / Naukri apply stay with you — then click “I applied myself”.</p>
+    </div></details>
+  {% else %}
+  <div class="banner">This is a read-only snapshot. For Apply buttons, filters and live status, double-click <b>JobEngine.cmd</b> in the project folder (or run <span class="mono">jobengine serve</span>) — it opens http://127.0.0.1:8765</div>
+  {% endif %}
 
   {% if d.pending %}
   <div class="banner"><b>Before anything is submitted:</b> {{ d.pending | join(" · ") }} — edit config/profile.yaml</div>
@@ -124,44 +183,34 @@ tr:last-child td{border-bottom:0}
   </div>
   <main id="view"></main>
 </div>
+<div class="bulk" id="bulk"></div>
+<div class="toast" id="toast"></div>
 
 <script id="data" type="application/json">{{ data_json | safe }}</script>
 <script>
-const D = JSON.parse(document.getElementById('data').textContent);
+let D = JSON.parse(document.getElementById('data').textContent);
+const LIVE = {{ (live or false) | tojson }}, TOKEN = {{ (token or '') | tojson }};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cnt = st => (D.pipeline.find(p => p.status === st) || {n:0}).n;
 const L = k => D.lists[k] || 0;
 const APPLIED = ['applied','response','interview','offer'];
-const LIVE = ['response','interview','offer'];
+const TALKING = ['response','interview','offer'];
+const APPLYABLE = ['scored','tailored','ready','needs_input','needs_human','approved'];
+const ST_KIND = {applied:'good', response:'good', interview:'good', offer:'good', approved:'acc', ready:'acc',
+  tailored:'acc', needs_input:'warn', needs_human:'warn', failed:'bad', rejected:'bad', closed:'bad'};
+const ST_TEXT = {needs_input:'needs your input', needs_human:'needs you (CAPTCHA)', scored:'not started',
+  discovered:'not started', rejected:'not interested', ready:'ready for you'};
+const fileUrl = p => '/files?p=' + encodeURIComponent(p);
+let selected = new Set();
 const W = {seniority:25, skills:25, compensation:20, location:15, ai_code:10, company:5};
 const LABEL = {seniority:'Seniority', skills:'Skills', compensation:'Compensation', location:'Location',
   ai_code:'AI & code', company:'Company'};
 const BUCKET = {india:'India', uae:'Dubai / UAE', remote_worldwide:'Remote · worldwide', remote_india:'Remote · India',
   remote_apac:'Remote · APAC', remote_unspecified:'Remote · region unclear', unknown:'Location unknown'};
 
-$('#scorer').textContent = D.scorer.length ? '· scored by ' + D.scorer.map(([m,n]) => `${m} (${n})`).join(', ') : '';
-
-// KPIs
-const kpis = [
-  ['Discovered', D.jobs.length, 'everything'], ['Recommended', L('recommended'), 'recommended'],
-  ['Ready for you', cnt('ready') + cnt('needs_input') + cnt('needs_human'), 'apps'],
-  ['Applied', D.jobs.filter(j => APPLIED.includes(j.status)).length, 'apps'],
-  ['In conversation', D.jobs.filter(j => LIVE.includes(j.status)).length, 'apps'],
-  ['Filtered out', L('filtered') + L('duplicate'), 'filtered']];
-$('#kpis').innerHTML = kpis.map(([l,n,t]) => `<div class="kpi" data-tab="${t}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
-document.querySelectorAll('.kpi').forEach(k => k.onclick = () => show(k.dataset.tab));
-
-// Pipeline flow
-const flow = [['discovered', D.jobs.length], ['passed filters', D.jobs.filter(j => j.score !== null).length],
-  ['recommended', L('recommended')],
-  ['tailored', cnt('tailored')], ['ready', cnt('ready')], ['approved', cnt('approved')], ['applied', cnt('applied')],
-  ['interview', cnt('interview') + cnt('response')], ['offer', cnt('offer')]];
-$('#flow').innerHTML = flow.map(([l,n]) =>
-  `<div class="step ${n ? '' : 'zero'} ${l === 'approved' ? 'you' : ''}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
-
-// Tabs
 const TABS = [
+  ...(LIVE ? [['picks', 'My picks', j => j.match]] : []),
   ['recommended', 'Recommended', j => j.list === 'recommended'],
   ['apps', 'Applications', j => !['discovered','scored','filtered_out'].includes(j.status)],
   ['all', 'All scored', j => j.score !== null],
@@ -170,12 +219,35 @@ const TABS = [
   ['filtered', 'Filtered & duplicates', j => j.list === 'filtered' || j.list === 'duplicate'],
   ['everything', 'Everything', j => true],
   ['activity', 'Activity', null], ['sources', 'Sources', null]];
-let current = 'recommended', limit = 60;
-$('#tabs').innerHTML = TABS.map(([k,l,f]) =>
-  `<button class="tab" role="tab" data-k="${k}">${l}${f ? `<span class="c">${D.jobs.filter(f).length}</span>` :
-   k === 'activity' ? `<span class="c">${D.events.length}</span>` : ''}</button>`).join('');
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.k));
-[...new Set(D.jobs.map(j => j.site))].sort().forEach(s => $('#site').insertAdjacentHTML('beforeend', `<option>${esc(s)}</option>`));
+let current = LIVE ? 'picks' : 'recommended', limit = 60;
+
+function renderTop(){
+  $('#scorer').textContent = D.scorer.length ? '· scored by ' + D.scorer.map(([m,n]) => `${m} (${n})`).join(', ') : '';
+  const kpis = [
+    ['Discovered', D.jobs.length, 'everything'], [LIVE ? 'My picks' : 'Recommended', LIVE ? D.jobs.filter(j => j.match).length : L('recommended'), LIVE ? 'picks' : 'recommended'],
+    ['Needs you', cnt('ready') + cnt('needs_input') + cnt('needs_human'), 'apps'],
+    ['Applied', D.jobs.filter(j => APPLIED.includes(j.status)).length, 'apps'],
+    ['In conversation', D.jobs.filter(j => TALKING.includes(j.status)).length, 'apps'],
+    ['Filtered out', L('filtered') + L('duplicate'), 'filtered']];
+  $('#kpis').innerHTML = kpis.map(([l,n,t]) => `<div class="kpi" data-tab="${t}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  document.querySelectorAll('.kpi').forEach(k => k.onclick = () => show(k.dataset.tab));
+  const flow = [['discovered', D.jobs.length], ['passed filters', D.jobs.filter(j => j.score !== null).length],
+    ['recommended', L('recommended')],
+    ['tailored', cnt('tailored')], ['needs you', cnt('ready') + cnt('needs_input') + cnt('needs_human')],
+    ['approved', cnt('approved')], ['applied', cnt('applied')],
+    ['interview', cnt('interview') + cnt('response')], ['offer', cnt('offer')]];
+  $('#flow').innerHTML = flow.map(([l,n]) =>
+    `<div class="step ${n ? '' : 'zero'} ${l === 'approved' ? 'you' : ''}"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k,l,f]) =>
+    `<button class="tab" role="tab" data-k="${k}">${l}${f ? `<span class="c">${D.jobs.filter(f).length}</span>` :
+     k === 'activity' ? `<span class="c">${D.events.length}</span>` : ''}</button>`).join('');
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => show(b.dataset.k));
+  const site = $('#site'), keep = site.value;
+  site.innerHTML = '<option value="">All sources</option>' +
+    [...new Set(D.jobs.map(j => j.site))].sort().map(s => `<option>${esc(s)}</option>`).join('');
+  site.value = keep;
+}
+renderTop();
 ['#q','#site','#sort'].forEach(s => $(s).addEventListener('input', () => { limit = 60; render(); }));
 
 function show(k){ current = k; limit = 60; render(); window.scrollTo({top: $('#tabs').offsetTop - 10, behavior:'smooth'}); }
@@ -199,6 +271,7 @@ function render(){
 }
 
 function emptyState(){
+  if (current === 'picks') return `<div class="empty"><b>No jobs match your filters</b>Open “My filters” above and loosen them, or click “Find new jobs”.</div>`;
   if (current === 'apps') return `<div class="empty"><b>No applications yet</b>Jobs move here once tailored documents exist (Phase 2),
     forms are pre-filled (Phase 3) and you approve them (Phase 4). Nothing is submitted without your approval.</div>`;
   if (current === 'recommended') return `<div class="empty"><b>No recommended jobs yet</b>Run <span class="mono">uv run jobengine run</span> to discover and score jobs.</div>`;
@@ -232,11 +305,14 @@ function card(j){
     <div class="r">${esc(j.reasons[k] || '')}</div></div>`).join('');
   const kv = [['Location', j.location], ['Base salary', j.salary], ['Bonus', j.bonus], ['Equity', j.equity],
     ['Posted', j.posted], ['Scored by', j.model]].filter(([,v]) => v);
-  return `<details class="job"><summary>
+  const stLabel = j.list === 'duplicate' || j.list === 'filtered' ? statusText(j) : (ST_TEXT[j.status] || j.status.replaceAll('_',' '));
+  return `<details class="job" data-id="${j.id}" ${openIds.has(j.id) ? 'open' : ''}><summary class="${LIVE ? 'live' : ''}">
+    ${LIVE ? `<input type="checkbox" class="pick" data-pick="${j.id}" ${selected.has(j.id) ? 'checked' : ''} aria-label="Select ${esc(j.company)}">` : ''}
     <div class="score ${scoreClass(j.score)}">${j.score ?? '–'}</div>
     <div><div class="t">${esc(j.title)}</div><div class="co">${esc(j.company)}${j.via ? ' <span class="mono">via ' + esc(j.via) + '</span>' : ''}</div>
       <div class="chips">${chips(j)}</div></div>
-    <div class="status">${esc(statusText(j))}<br><span class="mono">#${j.id}</span></div></summary>
+    <div class="status"><span class="st ${ST_KIND[j.status] || ''}">${esc(stLabel)}</span>
+      ${j.applied_at ? `<br><span class="mono">applied ${esc(j.applied_at.slice(0,10))}</span>` : ''}<br><span class="mono">#${j.id}</span></div></summary>
     <div class="body"><div>
       ${j.why ? `<p class="why">${esc(j.why)}</p>` : ''}
       ${j.reasons.eligibility ? `<p class="why" style="color:var(--bad)">Eligibility: ${esc(j.reasons.eligibility)}</p>` : ''}
@@ -249,7 +325,45 @@ function card(j){
       ${j.flags.length ? `<h4>Flags</h4><ul>${j.flags.map(g => `<li>${esc(g.replaceAll('_',' '))}</li>`).join('')}</ul>` : ''}
       <div class="links"><a class="btn primary" href="${esc(j.source_url)}" target="_blank" rel="noopener">Open posting</a>
       ${j.apply_url && j.apply_url !== j.source_url ? `<a class="btn" href="${esc(j.apply_url)}" target="_blank" rel="noopener">Employer link</a>` : ''}</div>
-    </div></div></details>`;
+    </div>${appBox(j)}</div></details>`;
+}
+
+function appBox(j){
+  const a = j.app || {};
+  if (!LIVE && !a.resume && !APPLIED.includes(j.status)) return '';
+  const can = LIVE && APPLYABLE.includes(j.status) && j.list !== 'filtered' && j.list !== 'duplicate';
+  const acts = !LIVE ? '' : `<div class="acts">
+      ${can && j.form.ats ? `<button class="btn primary" data-act="apply" data-id="${j.id}">${j.status === 'approved' ? 'Apply now (approved)' : 'Approve & apply'}</button>
+        <button class="btn" data-act="test" data-id="${j.id}" title="Fill the form in a visible window without submitting">Test fill</button>` : ''}
+      ${!a.resume && j.score !== null ? `<button class="btn" data-act="tailor" data-id="${j.id}">Tailor resume</button>` : ''}
+      ${a.resume && !a.cover ? `<button class="btn" data-act="claude" data-id="${j.id}" title="Adds it to Claude Code's queue">Ask Claude for a cover letter</button>` : ''}
+      ${!APPLIED.includes(j.status) && j.status !== 'rejected' ? `<button class="btn danger" data-act="reject" data-id="${j.id}">Not interested</button>` : ''}
+    </div>
+    ${!j.form.ats && can ? `<p class="meta" style="margin:0 0 6px">${esc(j.form.url)}. To apply automatically, paste the employer's own application link
+      (e.g. LinkedIn's “Apply on company website”: Greenhouse, Lever, Ashby, Rippling, Workable). Otherwise apply there yourself and use “I applied myself”.</p>
+      <div class="acts"><input id="fu-${j.id}" placeholder="https://… employer application link">
+      <button class="btn" data-act="formurl" data-id="${j.id}">Save link</button>
+      <a class="btn" href="${esc(j.source_url)}" target="_blank" rel="noopener">Open on ${esc(j.site)}</a></div>` : ''}
+    <div class="acts"><select id="ms-${j.id}" aria-label="Update status">
+      <option value="">Update status…</option><option value="applied">I applied myself</option>
+      <option value="response">Company replied</option><option value="interview">Interview</option>
+      <option value="offer">Offer</option><option value="rejected_by_company">Company said no / closed</option></select>
+      <button class="btn" data-act="status" data-id="${j.id}">Save</button></div>`;
+  const files = [['Resume', a.resume], ['Cover letter', a.cover], ['Filled form', a.prefill_shot], ['Confirmation', a.confirm_shot]]
+    .filter(([,p]) => p).map(([l,p]) => `<a class="btn" href="${fileUrl(p)}" target="_blank" rel="noopener">${l}</a>`).join('');
+  const kv = [['Status', ST_TEXT[j.status] || j.status.replaceAll('_',' ')], ['Approved', a.approved_at], ['Applied', j.applied_at.slice(0,16).replace('T',' ')],
+    ['Follow up', a.follow_up], ['Applies via', j.form.ats || '—'], ['Notes', j.notes]].filter(([,v]) => v);
+  return `<div class="appbox"><div>
+      <h4 class="side" style="margin:0 0 8px">Application</h4>${acts}
+      <div class="side"><div class="kv">${kv.map(([k,v]) => `<span>${k}</span><span>${esc(v)}</span>`).join('')}</div></div>
+      ${files ? `<div class="links" style="margin-bottom:12px">${files}</div>` : ''}
+      ${a.flagged && a.flagged.length ? `<div class="side"><h4>Needs your answer</h4><ul>${a.flagged.map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>` : ''}
+    </div><div>
+      ${a.plan && a.plan.length ? `<div class="side"><h4>What the form was filled with</h4></div><table class="plan"><tbody>
+        ${a.plan.map(p => `<tr><td>${esc(p.q)}</td><td>${p.a === null ? '<span class="st warn">left blank</span>' : esc(String(p.a).split(/[\\\/]/).pop())}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${j.history.length ? `<div class="side" style="margin-top:12px"><h4>History</h4></div><ul class="hist">
+        ${j.history.map(h => `<li><span class="mono">${esc(h.ts)}</span> ${esc(h.type.replaceAll('_',' '))}${h.detail ? ' — ' + esc(h.detail) : ''}</li>`).join('')}</ul>` : ''}
+    </div></div>`;
 }
 
 function renderActivity(){
@@ -283,6 +397,148 @@ function renderSources(){
     ${(lr.errors || []).length || (lr.score_errors || []).length ? `<div class="panel" style="grid-column:1/-1"><h3>Errors in last run</h3>
       <table><tbody>${[...(lr.errors||[]), ...(lr.score_errors||[])].map(e => `<tr><td class="mono">${esc(e)}</td></tr>`).join('')}</tbody></table></div>` : ''}
   </div>`;
+}
+// ---------------- live app ----------------
+const openIds = new Set();
+$('#view').addEventListener('toggle', e => {
+  const d = e.target.closest && e.target.closest('details.job'); if (!d) return;
+  d.open ? openIds.add(+d.dataset.id) : openIds.delete(+d.dataset.id);
+}, true);
+
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4500); }
+async function post(path, body){
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','X-JobEngine-Token':TOKEN}, body:JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function refresh(){
+  const r = await fetch('/api/data', {cache:'no-store'}); D = await r.json();
+  renderTop(); render(); renderFilters(false);
+}
+const byId = id => D.jobs.find(j => j.id === id);
+const names = ids => ids.map(id => { const j = byId(id); return j ? `• ${j.company} — ${j.title}` : '#' + id; }).join('\n');
+
+async function doApply(ids, dry){
+  if (!ids.length) return;
+  const msg = dry
+    ? `Test fill ${ids.length} job(s)? A browser window opens and fills each form. Nothing is submitted.\n\n${names(ids)}`
+    : `Approve and apply to ${ids.length} job(s)?\n\n${names(ids)}\n\nJobEngine fills each form from your profile and SUBMITS it in a visible browser window, ` +
+      `max ${D.cap} per platform per day with 2–5 min between them. It stops (and shows you) on CAPTCHAs and on any required question it can't answer.`;
+  if (!confirm(msg)) return;
+  try { const r = await post('/api/apply', {ids, dry_run: !!dry});
+    toast(`${r.queued.length} queued` + (r.skipped.length ? ` · skipped: ${r.skipped.map(s => '#' + s[0] + ' ' + s[1]).join('; ')}` : ''));
+    selected.clear(); await refresh(); poll();
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+$('#view').addEventListener('click', async e => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick){ const d = pick.closest('details'), was = d.open; setTimeout(() => { d.open = was; }, 0);
+    const id = +pick.dataset.pick; pick.checked ? selected.add(id) : selected.delete(id); renderBulk(); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  e.preventDefault(); const id = +b.dataset.id, act = b.dataset.act;
+  try {
+    if (act === 'apply') return doApply([id], false);
+    if (act === 'test') return doApply([id], true);
+    b.disabled = true;
+    if (act === 'tailor'){ const r = await post('/api/tailor', {ids:[id]}); toast(r.results.map(x => `#${x.job_id}: ${x.status}`).join(', ')); }
+    if (act === 'claude'){ await post('/api/claude', {ids:[id]}); toast('Queued. In Claude Code say: "write cover letters for the JobEngine queue".'); }
+    if (act === 'reject'){ if (!confirm('Mark as not interested?')) { b.disabled = false; return; } await post('/api/reject', {ids:[id], reason:'not interested'}); toast('Marked not interested'); }
+    if (act === 'status'){ const v = $('#ms-' + id).value; if (!v) { b.disabled = false; return; } await post('/api/status', {id, status:v}); toast('Status saved'); }
+    if (act === 'formurl'){ const r = await post('/api/form_url', {id, url: $('#fu-' + id).value}); toast(r.check[0] ? 'Link saved: applies via ' + r.check[0] : r.check[1]); }
+    await refresh();
+  } catch (err) { b.disabled = false; toast('Error: ' + err.message); }
+});
+
+function renderBulk(){
+  const el = $('#bulk'); if (!LIVE) return;
+  el.classList.toggle('on', selected.size > 0);
+  el.innerHTML = `<span>${selected.size} selected</span>
+    <button class="btn primary" id="b-apply">Approve & apply</button><button class="btn" id="b-test">Test fill</button>
+    <button class="btn" id="b-tailor">Tailor</button><button class="btn" id="b-reject">Not interested</button>
+    <button class="btn" id="b-clear">Clear</button>`;
+  const ids = () => [...selected];
+  $('#b-apply').onclick = () => doApply(ids(), false);
+  $('#b-test').onclick = () => doApply(ids(), true);
+  $('#b-tailor').onclick = async () => { try { const r = await post('/api/tailor', {ids: ids()}); toast(r.results.map(x => `#${x.job_id}: ${x.status}`).join(', ')); selected.clear(); await refresh(); renderBulk(); } catch (e) { toast('Error: ' + e.message); } };
+  $('#b-reject').onclick = async () => { if (!confirm(`Mark ${selected.size} as not interested?`)) return; await post('/api/reject', {ids: ids(), reason:'not interested'}); selected.clear(); await refresh(); renderBulk(); };
+  $('#b-clear').onclick = () => { selected.clear(); render(); renderBulk(); };
+}
+
+// Filters (saved to data/filters.json; Claude Code and the CLI read the same file)
+function renderFilters(rebuild = true){
+  if (!LIVE) return;
+  const f = D.filters, picks = D.jobs.filter(j => j.match).length;
+  $('#fsum').textContent = `· score ≥ ${f.min_score} · ${f.buckets.length || 'all'} locations · ≤ ${f.max_age_days}d old · ${picks} jobs match`;
+  if (!rebuild && $('#fgrid').children.length) return;
+  const sites = [...new Set([...D.jobs.map(j => j.site), 'linkedin', 'naukri', 'indeed'])].sort();
+  const buckets = [...new Set([...D.buckets.filter(b => !b.startsWith('restricted')), ...f.buckets])].sort();
+  const cb = (name, v, on, label) => `<label><input type="checkbox" data-f="${name}" value="${esc(v)}" ${on ? 'checked' : ''}>${esc(label)}</label>`;
+  $('#fgrid').innerHTML = `
+    <label>Minimum score<input type="number" id="f-min" min="0" max="100" value="${f.min_score}"></label>
+    <label>Minimum salary (LPA, when listed)<input type="number" id="f-sal" min="0" value="${f.min_salary_lpa}"></label>
+    <label>Posted within (days)<input type="number" id="f-age" min="1" max="365" value="${f.max_age_days}"></label>
+    <label>Must contain words<input id="f-q" value="${esc(f.query)}" placeholder="e.g. AI lead"></label>
+    <div><div class="meta">Locations</div><div class="checks">${buckets.map(b => cb('buckets', b, f.buckets.includes(b), BUCKET[b] || b)).join('')}</div></div>
+    <div><div class="meta">Sources (none ticked = all)</div><div class="checks">${sites.map(s => cb('sites', s, f.sites.includes(s), s)).join('')}</div></div>
+    <div class="checks"><div class="meta">Options</div>
+      <label><input type="checkbox" id="f-hide" ${f.hide_undisclosed_salary ? 'checked' : ''}>Hide jobs without salary</label>
+      <label><input type="checkbox" id="f-inel" ${f.include_ineligible ? 'checked' : ''}>Include restricted / ineligible</label>
+      <label><input type="checkbox" id="f-essay" ${f.submit_with_blank_essays ? 'checked' : ''}>Apply even if optional essay questions are blank</label></div>
+    <label>Skip companies (comma-separated)<input id="f-ex" value="${esc(f.exclude_companies.join(', '))}">
+      <span style="margin-top:8px;display:flex;gap:8px"><button class="btn primary" id="f-save">Save filters</button><button class="btn" id="f-reset">Reset</button></span></label>`;
+  $('#f-save').onclick = async () => {
+    const vals = n => [...document.querySelectorAll(`[data-f="${n}"]:checked`)].map(i => i.value);
+    const body = {min_score: +$('#f-min').value, min_salary_lpa: +$('#f-sal').value || 0, max_age_days: +$('#f-age').value || 45,
+      query: $('#f-q').value.trim(), buckets: vals('buckets'), sites: vals('sites'), hide_undisclosed_salary: $('#f-hide').checked,
+      include_ineligible: $('#f-inel').checked, submit_with_blank_essays: $('#f-essay').checked, exclude_companies: $('#f-ex').value.split(',').map(s => s.trim()).filter(Boolean)};
+    try { await post('/api/filters', body); await refresh(); renderFilters(true); current = 'picks'; render(); toast('Filters saved'); }
+    catch (e) { toast('Error: ' + e.message); }
+  };
+  $('#f-reset').onclick = async () => { await post('/api/filters', {}); await refresh(); renderFilters(true); toast('Filters reset'); };
+}
+
+// Worker status (polls while something is running)
+let polling = false, lastLog = '';
+async function poll(){
+  if (!LIVE || polling) return; polling = true;
+  try {
+    for (;;) {
+      const w = await (await fetch('/api/worker', {cache:'no-store'})).json();
+      const el = $('#worker'), busy = w.running || w.discover.discover;
+      el.classList.toggle('on', busy || w.log.length > 0);
+      const c = w.current || {};
+      el.innerHTML = `${busy ? '<span class="dot"></span>' : ''}<b>${w.running ? (c.dry_run ? 'Test-filling' : 'Applying') : 'Apply worker idle'}</b>
+        ${c.company ? ` · ${esc(c.company)} — ${esc(c.title)} · <span class="mono">${esc(c.step || '')}</span>` : ''}
+        ${w.queue.length ? ` · ${w.queue.length} more in queue` : ''}
+        ${w.running ? ' <button class="btn danger" id="w-stop" style="margin-left:8px">Stop after this one</button>' : ''}
+        <div class="log">${w.log.slice(0, 12).map(l => `${esc(l.ts)} ${l.job ? '#' + l.job + ' ' : ''}${esc(l.msg)}`).join('<br>')}</div>`;
+      const s = $('#w-stop'); if (s) s.onclick = () => post('/api/stop').then(() => toast('Stopping after the current job'));
+      $('#discmsg').textContent = w.discover.message || '';
+      $('#discover').disabled = w.discover.discover;
+      const sig = JSON.stringify(w.log[0] || '') + w.discover.message;
+      if (sig !== lastLog){ lastLog = sig; await refresh(); }
+      if (!busy) break;
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  } catch (e) { /* server stopped */ }
+  polling = false;
+}
+
+if (LIVE){
+  $('#a-go').onclick = async () => {
+    const b = $('#a-go'); b.disabled = true; b.textContent = 'Adding…';
+    try {
+      const r = await post('/api/import', {url: $('#a-url').value, company: $('#a-co').value, title: $('#a-ti').value,
+        location: $('#a-lo').value, text: $('#a-tx').value});
+      toast(r.message); ['#a-url','#a-co','#a-ti','#a-lo','#a-tx'].forEach(s => $(s).value = '');
+      await refresh(); current = 'everything'; $('#q').value = ''; $('#sort').value = 'new'; render();
+    } catch (e) { toast('Error: ' + e.message); }
+    b.disabled = false; b.textContent = 'Add job';
+  };
+  $('#discover').onclick = async () => { try { await post('/api/discover'); toast('Finding new jobs… this takes a few minutes'); poll(); } catch (e) { toast('Error: ' + e.message); } };
+  renderFilters(); poll();
 }
 render();
 </script>

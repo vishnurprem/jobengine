@@ -9,7 +9,7 @@ from rapidfuzz import fuzz
 from .text import norm
 
 SOURCE_PRIORITY = {"greenhouse": 0, "lever": 0, "ashby": 0, "workable": 0, "smartrecruiters": 0,
-                   "import": 1, "himalayas": 2, "uxjobs": 3}
+                   "import": 1, "linkedin": 1, "naukri": 1, "indeed": 1, "himalayas": 2, "uxjobs": 3}
 _COMPANY_SUFFIX = re.compile(r"\b(inc|llc|ltd|limited|pvt|private|gmbh|corp|corporation|co|technologies|"
                              r"technology|labs|ai|hq|group|holdings)\b")
 # Strip location/format noise only; team suffixes ("…, Payments") stay, because they are different roles.

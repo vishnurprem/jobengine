@@ -1,6 +1,6 @@
 """Phase gates (rule R10). Raised by hand in code when Vishnu says "go Phase N" — not a config flag."""
 
-CURRENT_PHASE = 2
+CURRENT_PHASE = 4
 
 
 class PhaseLocked(RuntimeError):

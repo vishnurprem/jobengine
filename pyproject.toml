@@ -40,6 +40,10 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008"]  # typer.Option in defaults is the Typer idiom
 
+[tool.ruff.lint.per-file-ignores]
+"jobengine/apply.py" = ["E501"]    # embedded browser JavaScript and long regexes
+"jobengine/prefill.py" = ["E501"]  # one rule per line reads better than wrapped lambdas
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["slow: launches Chromium to render PDFs"]
