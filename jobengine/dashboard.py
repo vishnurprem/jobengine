@@ -85,7 +85,8 @@ def collect(session: Session, cfg: Config, live: bool = False) -> dict:
         sr = json.loads(s.reasons_json) if s else {}
         salary = "not listed"
         if j.salary_min or j.salary_max:
-            salary = f"{j.currency or ''} {_num(j.salary_min)}–{_num(j.salary_max)} / {j.period or 'year'}"
+            inr = (j.currency or "").upper() == "INR"
+            salary = f"{j.currency or ''} {_num(j.salary_min, inr)}–{_num(j.salary_max, inr)} / {j.period or 'year'}"
         jobs.append({
             "id": j.id, "list": lst, "status": a.status if a else "discovered",
             "company": j.client_company or j.company, "via": j.company if j.client_company else "",
@@ -161,11 +162,11 @@ def collect(session: Session, cfg: Config, live: bool = False) -> dict:
     }
 
 
-def _num(v):
+def _num(v, inr: bool = False):
     if v is None:
         return "?"
     v = float(v)
-    return f"{v / 100000:.0f}L" if v >= 100000 and v % 100000 == 0 else f"{v:,.0f}"
+    return f"{v / 100000:.0f}L" if inr and v >= 100000 and v % 100000 == 0 else f"{v:,.0f}"
 
 
 def _event_text(t: str, d) -> str:

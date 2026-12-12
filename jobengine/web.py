@@ -250,13 +250,15 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, b"not found", "text/plain")
 
     def do_POST(self):  # noqa: N802
+        n = min(int(self.headers.get("Content-Length") or 0), 2_000_000)
+        raw_body = self.rfile.read(n) if n else b""      # always read the body, so refusals don't reset the socket
         if not self._host_ok() or self.headers.get("X-JobEngine-Token") != TOKEN:
             return self._send(HTTPStatus.FORBIDDEN, b'{"error":"forbidden"}')
         origin = self.headers.get("Origin", "")
         if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
             return self._send(HTTPStatus.FORBIDDEN, b'{"error":"bad origin"}')
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            body = json.loads(raw_body or b"{}")
             ids = [int(i) for i in body.get("ids", [])]
             path = urlparse(self.path).path
             if path == "/api/apply":

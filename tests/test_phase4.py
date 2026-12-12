@@ -31,9 +31,10 @@ def _job(**kw):
     ("https://jobs.ashbyhq.com/mastra/2b50", "ashby", "https://jobs.ashbyhq.com/mastra/2b50/application"),
     ("https://jobs.lever.co/acme/abc", "lever", "https://jobs.lever.co/acme/abc/apply"),
     ("https://ats.rippling.com/rippling/jobs/9066", "rippling", "https://ats.rippling.com/rippling/jobs/9066/apply"),
-    ("https://job-boards.greenhouse.io/acme/jobs/1", "greenhouse", "https://job-boards.greenhouse.io/acme/jobs/1"),
+    ("https://job-boards.greenhouse.io/acme/jobs/1", "greenhouse",
+     "https://boards.greenhouse.io/embed/job_app?for=acme&token=1"),
     ("https://www.okta.com/company/careers/job-listing/?gh_jid=8351641", "greenhouse",
-     "https://job-boards.greenhouse.io/acme/jobs/8351641"),
+     "https://boards.greenhouse.io/embed/job_app?for=acme&token=8351641"),
 ])
 def test_form_url(url, kind, form):
     assert worker.form_url(_job(apply_url=url)) == (kind, form)

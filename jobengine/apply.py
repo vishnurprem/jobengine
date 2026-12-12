@@ -38,6 +38,10 @@ SUBMIT_TEXT = re.compile(r"^\s*(submit( (your )?application)?|apply( now)?|send(
                          re.I)
 
 
+ATS_HOSTS = {"greenhouse": ("greenhouse.io",), "lever": ("lever.co",), "ashby": ("ashbyhq.com",),
+             "rippling": ("rippling.com",), "workable": ("workable.com",)}
+
+
 # ---------------- form location ----------------
 def form_url(job: Job) -> tuple[str | None, str]:
     """(ats kind, application form URL) or (None, reason)."""
@@ -48,13 +52,17 @@ def form_url(job: Job) -> tuple[str | None, str]:
         return None, f"{account_site(url)} is assist-only (you apply there yourself)"
     u = urlparse(url)
     host, path = u.netloc.lower(), u.path.rstrip("/")
-    if "greenhouse.io" in host:
-        return "greenhouse", url
-    if "gh_jid" in u.query:
-        jid = parse_qs(u.query)["gh_jid"][0]
+    if "greenhouse.io" in host or "gh_jid" in u.query:
+        # Greenhouse's embed page is the bare form; company career sites wrap it in an iframe or redirect to it.
+        m = re.search(r"greenhouse\.io/(?:embed/job_app\?for=)?([\w-]+)(?:/jobs/|&token=)(\d+)", url)
+        if m:
+            return "greenhouse", f"https://boards.greenhouse.io/embed/job_app?for={m.group(1)}&token={m.group(2)}"
+        jid = parse_qs(u.query).get("gh_jid", [None])[0]
         slug = (job.external_id or "").split(":")[1] if (job.external_id or "").count(":") >= 2 else None
-        if slug:
-            return "greenhouse", f"https://job-boards.greenhouse.io/{slug}/jobs/{jid}"
+        if jid and slug:
+            return "greenhouse", f"https://boards.greenhouse.io/embed/job_app?for={slug}&token={jid}"
+        if "greenhouse.io" in host:
+            return "greenhouse", url
     if host.endswith("lever.co"):
         return "lever", url if path.endswith("/apply") else f"{u.scheme}://{host}{path}/apply"
     if host == "jobs.ashbyhq.com":
@@ -208,9 +216,21 @@ def _run(dry_run: bool, engine) -> None:
                                                     viewport={"width": 1280, "height": 900})
         while True:
             with _LOCK:
-                if STATE.stop or not STATE.queue:
+                if STATE.stop:
                     break
-                job_id = STATE.queue.pop(0)
+                job_id = STATE.queue.pop(0) if STATE.queue else None
+            if job_id is None:
+                # Forms that stopped for you stay open; the worker waits until you close them (or the window).
+                try:
+                    left = [p for p in ctx.pages if not p.is_closed() and p.url not in ("about:blank", "")]
+                except Exception:  # noqa: BLE001 — window closed by you
+                    left = []
+                if not left:
+                    break
+                STATE.current = {"step": f"{len(left)} form(s) left open for you in the browser window — finish "
+                                         "them there, then close the tab or window"}
+                time.sleep(2)
+                continue
             try:
                 with Session(engine) as s:
                     apply_one(s, load_config(), ctx, job_id, dry_run=dry_run)
@@ -295,6 +315,17 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
         say(f"opening {url}")
         page.goto(url, wait_until="domcontentloaded", timeout=45000)
         page.wait_for_timeout(2500)
+        # A career site may wrap the ATS form in an iframe: open the form itself.
+        frame_src = page.evaluate("""() => { const f = [...document.querySelectorAll('iframe')].find(f =>
+            /greenhouse\\.io\\/embed\\/job_app|jobs\\.(eu\\.)?lever\\.co|ashbyhq\\.com|apply\\.workable\\.com|ats\\.rippling\\.com/
+            .test(f.src)); return f ? f.src : null; }""")
+        if frame_src:
+            say("form is embedded in the career site; opening it directly")
+            page.goto(frame_src, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2500)
+        host = urlparse(page.url).netloc.lower()
+        if not any(h in host for h in ATS_HOSTS[kind]):
+            raise RuntimeError(f"ended up on {host}, not the {kind} application form; nothing was filled")
         if human_check(page):
             return _needs_human(session, app, page, out_dir, say)
         # Some boards show the description first with an Apply button.
@@ -363,7 +394,14 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
         flagged = [a.label for a in answers if a.source == "flagged"]
         app.flagged_questions_json = json.dumps(missing or flagged)
         app.prefill_screenshot = _shot(page, out_dir, "prefill")
-        if dry_run:   # report what each picker actually shows, so a test fill can be checked
+        if dry_run:   # report the submit button and what each picker shows, so a test fill can be checked
+            btn = _submit_button(page)
+            if btn is not None:
+                say(f"submit button found: {btn.inner_text()[:40]!r}")
+            else:
+                texts = [t.strip()[:30] for t in page.locator("button, input[type=submit], [role=button]")
+                         .all_inner_texts() if t.strip()]
+                say(f"submit button NOT found; buttons on page: {texts[:15]}")
             for f in raw:
                 if f["type"] == "combobox":
                     try:
@@ -416,7 +454,13 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
     finally:
         STATE.current["step"] = "done"
         try:
-            page.close()
+            session.refresh(app)
+            keep = os.environ.get("JOBENGINE_HEADLESS") != "1" and (
+                dry_run or app.status in (Status.needs_input, Status.needs_human))
+            if keep:
+                say("form left open in the browser window for you")
+            else:
+                page.close()
         except Exception:  # noqa: BLE001
             pass
 
