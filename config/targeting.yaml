@@ -137,3 +137,4 @@ boards:
 agent:
   claude_path:            # empty = find `claude` automatically
   pause_between_applications_s: [45, 90]
+  hold_minutes: 20        # a form that needs you stays open in Claude's Chrome window; Claude waits this long

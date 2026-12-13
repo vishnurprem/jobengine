@@ -334,7 +334,12 @@ function appBox(j){
   const a = j.app || {};
   if (!LIVE && !a.resume && !APPLIED.includes(j.status)) return '';
   const can = LIVE && APPLYABLE.includes(j.status) && j.list !== 'filtered' && j.list !== 'duplicate';
-  const acts = !LIVE ? '' : `<div class="acts">
+  const held = LIVE && ['needs_human','needs_input'].includes(j.status);
+  const acts = !LIVE ? '' : `${held ? `<p class="why" style="color:var(--warn);margin:0 0 8px">${j.status === 'needs_human'
+      ? 'Needs you in Claude’s Chrome window (CAPTCHA / sign-in). The form stays open there — finish it and Claude records it as applied.'
+      : 'Waiting for an answer: answer it under “Questions from application forms” (or on the form itself) — Claude fills it in and submits.'}</p>
+    <div class="acts"><button class="btn primary" data-act="done" data-id="${j.id}" title="You submitted it yourself">I finished it — mark applied</button></div>` : ''}
+    <div class="acts">
       ${can && j.form.ats ? `<button class="btn primary" data-act="apply" data-id="${j.id}" title="Claude applies in your Chrome via ${esc(j.form.ats)}">Apply with Claude</button>` : ''}
       ${can && j.form.test ? `<button class="btn" data-act="test" data-id="${j.id}" title="Fill the form in a separate test window without submitting">Test fill</button>` : ''}
       ${!a.resume && j.score !== null ? `<button class="btn" data-act="tailor" data-id="${j.id}">Tailor resume</button>` : ''}
@@ -468,6 +473,7 @@ $('#view').addEventListener('click', async e => {
     if (act === 'tailor'){ const r = await post('/api/tailor', {ids:[id]}); toast(r.results.map(x => `#${x.job_id}: ${x.status}`).join(', ')); }
     if (act === 'claude'){ await post('/api/claude', {ids:[id]}); toast('Queued. In Claude Code say: "write cover letters for the JobEngine queue".'); }
     if (act === 'reject'){ if (!confirm('Mark as not interested?')) { b.disabled = false; return; } await post('/api/reject', {ids:[id], reason:'not interested'}); toast('Marked not interested'); }
+    if (act === 'done'){ await post('/api/status', {id, status:'applied', note:'finished by you in Claude’s Chrome window'}); toast('Marked applied'); }
     if (act === 'status'){ const v = $('#ms-' + id).value; if (!v) { b.disabled = false; return; } await post('/api/status', {id, status:v}); toast('Status saved'); }
     if (act === 'formurl'){ const r = await post('/api/form_url', {id, url: $('#fu-' + id).value}); toast(r.check[0] ? 'Link saved: applies via ' + r.check[0] : r.check[1]); }
     await refresh();
@@ -546,6 +552,10 @@ async function poll(){
       $('#discmsg').textContent = w0.discover.message || '';
       $('#discover').disabled = w0.discover.discover;
       $('#scan').disabled = ag.running;
+      const needYou = ag.running && ag.log.slice(0, 40).some(l => l.msg.startsWith('⚠ NEEDS YOU'));
+      document.title = needYou ? '⚠ Needs you · JobEngine' : 'JobEngine · Dashboard';
+      if (needYou && !poll.alerted){ poll.alerted = true; toast('Claude needs you in its Chrome window — see the log above'); }
+      if (!ag.running) poll.alerted = false;
       const sig = JSON.stringify(w.log[0] || '') + w0.discover.message;
       if (sig !== lastLog){ lastLog = sig; await refresh(); }
       if (!busy) break;

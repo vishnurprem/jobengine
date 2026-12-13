@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -49,7 +50,10 @@ def apply_prompt(jobs: list[dict]) -> str:
         "fill in and SUBMIT an application for each of them, in their own Chrome, using their profile:\n"
         f"{lines}\n\n"
         "Read .claude/skills/apply-queue/SKILL.md and follow it exactly, one job at a time, in this order. "
-        "Apply to no other job.")
+        "Apply to no other job. Work in a NEW Chrome window of your own (tabs_context_mcp with createIfEmpty: true). "
+        "The owner wants any form that needs them (CAPTCHA, sign-in, a question) kept OPEN in that window: never "
+        f"close it; wait up to {load_config().targeting.agent.hold_minutes} minutes for them to finish, as the "
+        "skill describes.")
 
 
 def scan_prompt() -> str:
@@ -135,7 +139,14 @@ def describe(line: str) -> list[str]:
                 name = c.get("name", "").replace("mcp__claude-in-chrome__", "chrome: ")
                 if name == "Bash":
                     cmd = inp.get("command", "").replace(PY, "jobengine agent")
-                    out.append(f"→ {cmd[:160]}")
+                    m = re.search(r"agent result (\d+) .*--status (needs_human|needs_input).*--hold", cmd)
+                    if m:
+                        out.append(f"⚠ NEEDS YOU: job #{m.group(1)} is waiting in Claude's Chrome window "
+                                   f"({'CAPTCHA / sign-in' if m.group(2) == 'needs_human' else 'a question'})")
+                    elif re.search(r"agent wait \d+", cmd):
+                        continue
+                    else:
+                        out.append(f"→ {cmd[:160]}")
                 elif "navigate" in name:
                     out.append(f"→ open {inp.get('url', '')[:140]}")
                 elif name.startswith("chrome: ") and name not in ("chrome: computer", "chrome: read_page",

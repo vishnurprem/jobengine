@@ -7,22 +7,30 @@ description: Apply to the JobEngine jobs the owner approved in the dashboard, on
 
 You are applying for Vishnu (the owner) to the jobs listed in the prompt. The owner selected each one in the
 JobEngine dashboard and clicked Apply: that is their approval to fill in and **submit** those applications.
-Apply to no other job. Work through them one at a time, in the order given.
+Apply to no other job. Work through them in the order given.
 
 JobEngine command (run from the project root, Bash):
 
     .venv/Scripts/python.exe -m jobengine.cli agent <command> ...
 
 If the Chrome tools are deferred, load them in ONE ToolSearch call first:
-`select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__file_upload`
-Work in one new tab of your own (tabs_create_mcp); never touch the owner's other tabs.
+`select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__file_upload`
+
+## Your own Chrome window
+
+Start with `tabs_context_mcp` **with `createIfEmpty: true`**: it opens a new Chrome window with your own tab group.
+Use its first tab for the first job, and open every later job with `navigate` + `newTab: true` (same window).
+Never use or touch the owner's other windows and tabs.
+
+**Tabs that need the owner are never closed.** The owner wants to see them and finish them there. The only tabs you
+may close are those of jobs that ended as applied, skipped or failed.
 
 ## For each job
 
 1. `agent brief <id>` → JSON. If `ok` is false, follow its `stop` text (usually: skip, or
    `agent result <id> --status needs_input --note "<stop text>"`) and go to the next job.
    The brief may pause up to ~100 s first (pacing between applications): that is expected.
-2. Open `route.url`.
+2. Open `route.url` in your window.
    - **LinkedIn**: if the page shows "Apply on company website" / "Apply" that opens another site, follow it and
      apply on the employer's form. Only if the job offers **Easy Apply** and nothing else, use Easy Apply
      (then pass `--via linkedin` to `result`). Naukri / Indeed: same idea (`--via naukri` / `--via indeed`).
@@ -41,18 +49,35 @@ Work in one new tab of your own (tabs_create_mcp); never touch the owner's other
    - Optional fields with no good answer may stay blank. Never invent employers, dates, numbers, degrees, skills.
    - Resume / CV upload: `documents.resume_pdf`. Cover letter: `documents.cover_letter_pdf` (upload) or
      `documents.cover_letter_text` (paste) — only where the form asks for one.
-4. Stop conditions (do not submit; record and move on):
-   - Any remembered pending / use_now=false question that is **required** →
-     `agent result <id> --status needs_input --questions "Q1||Q2" --note "waiting for your answers in the dashboard"`.
-   - CAPTCHA, "verify you are human", sign-in, sign-up, password, OTP, or payment → `--status needs_human`
-     with a short note. Never type a password or code, never create an account, never solve a CAPTCHA.
-   - Something broke (page error, upload refused, form won't accept an answer) → `--status failed --note "<what>"`
-     **only if Submit was already clicked**; otherwise `--status needs_input --note "<what>"`.
-5. When every required field is filled: click Submit / Apply once. Wait for the confirmation (thank-you page,
-   "application received", or LinkedIn's "Application sent"). Then
-   `agent result <id> --status applied --note "<the confirmation text, short>" [--via linkedin|naukri|indeed]`.
-   If you clicked Submit but see no confirmation and no error, record `--status failed --note "no confirmation seen"`
-   — never submit the same job twice.
-6. Close your tab's form (navigate to about:blank) and continue with the next job.
+4. **When the owner is needed, hold the form open** (do not submit, do not navigate away, do not close the tab):
+   - A **required** question that is pending / `use_now: false` →
+     `agent result <id> --status needs_input --hold --questions "Q1||Q2" --note "answer in the dashboard or on the form"`
+   - CAPTCHA, "verify you are human", sign-in, sign-up, password, OTP, email code, payment →
+     `agent result <id> --status needs_human --hold --note "<what is needed, short>"`.
+     Never type a password or code, never create an account, never solve a CAPTCHA yourself.
+   Remember the job id, its tab id and the reason in a **held list**, then go on with the next job in a new tab.
+5. Otherwise, when every required field is filled: click Submit / Apply once and wait for the confirmation
+   (thank-you page, "application received", LinkedIn's "Application sent"). Then
+   `agent result <id> --status applied --note "<the confirmation text, short>" [--via linkedin|naukri|indeed]`
+   and close that tab. If you clicked Submit and see no confirmation and no error, record
+   `--status failed --note "no confirmation seen"` — never submit the same job twice.
+   Something broke before Submit (page error, upload refused) → hold it like step 4 with
+   `--status needs_input --hold --note "<what>"`.
 
-At the end, print one line per job: id, company, result.
+## After the last job: wait for the owner on held forms
+
+If the held list is empty, finish. Otherwise wait, for at most the hold time given in the prompt (default 20 min),
+cycling through the held jobs:
+
+1. `agent wait <id> --seconds 30` → JSON.
+   - `stop_waiting: true` → the owner dealt with it in the dashboard; drop it from the list, leave its tab alone.
+   - `answered_now` → the owner answered those questions in the dashboard: fill them into the form now.
+2. Look at the tab (`get_page_text`, or a screenshot):
+   - A confirmation page → the owner submitted it: `agent result <id> --status applied --note "<confirmation>"`.
+     Drop it from the list (you may close that tab now).
+   - The CAPTCHA / sign-in is gone and every required field is filled → submit it yourself (step 5).
+   - Still blocked → keep it in the list.
+3. Repeat until the list is empty or the hold time is over. When time is up, leave the remaining tabs **open**
+   (their status already says they need the owner) and finish.
+
+At the end, print one line per job: id, company, result (and which ones are still open in your window).

@@ -159,15 +159,19 @@ def brief(session: Session, cfg: Config, job_id: int, *, wait: bool = True) -> d
 
 
 # ---------------- results ----------------
+HOLD_OK = {Status.approved, Status.needs_human, Status.needs_input}
+
+
 def record_result(session: Session, cfg: Config, job_id: int, status: str, *, note: str = "",
-                  questions: list[str] | None = None, via: str | None = None) -> dict:
+                  questions: list[str] | None = None, via: str | None = None, hold: bool = False) -> dict:
     if status not in AGENT_RESULTS:
         raise ValueError(f"status must be one of {sorted(AGENT_RESULTS)}")
     app, job = _app_job(session, job_id)
     r = route(job)
     key = via or r["key"] or "unknown"
     if status == "applied":
-        if app.status != Status.approved:
+        # approved, or approved and then held open for the owner (CAPTCHA, sign-in, a question) who finished it
+        if app.approved_at is None or app.status not in HOLD_OK:
             raise PermissionError(f"job {job_id} is '{app.status}', not approved by the owner")
         app.applied_at = utcnow()
         app.follow_up_at = utcnow() + dt.timedelta(days=7)
@@ -181,9 +185,29 @@ def record_result(session: Session, cfg: Config, job_id: int, status: str, *, no
             app.flagged_questions_json = json.dumps(questions[:20])
         target = {"needs_input": Status.needs_input, "needs_human": Status.needs_human,
                   "failed": Status.failed}[status]
+        if hold and status in ("needs_input", "needs_human"):
+            note = f"waiting for you in Claude's Chrome window — {note}"
         set_status(session, app, target, detail=(note or status)[:500])
+        if hold:
+            log_event(session, "held_open", {"note": note[:300]}, app.id)
     session.commit()
     return {"ok": True, "job_id": job_id, "status": status}
+
+
+def wait_for_owner(session: Session, cfg: Config, job_id: int, seconds: int = 30) -> dict:
+    """Pause while a held form waits for the owner, then report what changed:
+    - questions the owner has since answered in the dashboard (fill them in, then submit)
+    - the job's status: 'applied' (owner marked it in the dashboard → stop waiting, leave the tab)"""
+    time.sleep(max(1, min(seconds, 60)))
+    app, job = _app_job(session, job_id)
+    session.refresh(app)
+    asked = json.loads(app.flagged_questions_json or "[]")
+    now_known, still_pending = {}, []
+    for q in asked:
+        r = bank.lookup(session, cfg, job, q)
+        (now_known.__setitem__(q, r["answer"]) if r["status"] == "known" else still_pending.append(q))
+    return {"job_status": app.status, "answered_now": now_known, "still_waiting_for": still_pending,
+            "stop_waiting": app.status not in HOLD_OK}
 
 
 # ---------------- jobs read from boards in Chrome ----------------

@@ -698,14 +698,24 @@ def agent_result(job_id: int,
                                             help="applied | needs_input | needs_human | failed | skipped"),
                  note: str = typer.Option("", "--note", help="confirmation text or what went wrong"),
                  questions: str = typer.Option(None, "--questions", help="Unanswered questions separated by ||"),
-                 via: str = typer.Option(None, "--via", help="e.g. linkedin when applied with Easy Apply")):
-    """Record how the application ended."""
+                 via: str = typer.Option(None, "--via", help="e.g. linkedin when applied with Easy Apply"),
+                 hold: bool = typer.Option(False, "--hold", help="the form stays open in Chrome for the owner")):
+    """Record how the application ended (or that it is held open for the owner)."""
     _locked(4, "agent result")
     from .agent import record_result
 
     qs = [q.strip() for q in (questions or "").split("||") if q.strip()]
     with _session() as s:
-        _out(record_result(s, load_config(), job_id, status, note=note, questions=qs, via=via))
+        _out(record_result(s, load_config(), job_id, status, note=note, questions=qs, via=via, hold=hold))
+
+
+@agent_app.command("wait")
+def agent_wait(job_id: int, seconds: int = typer.Option(30, "--seconds", help="1-60")) -> None:
+    """Pause while a held form waits for the owner; reports answers they gave meanwhile."""
+    from .agent import wait_for_owner
+
+    with _session() as s:
+        _out(wait_for_owner(s, load_config(), job_id, seconds))
 
 
 @agent_app.command("known")

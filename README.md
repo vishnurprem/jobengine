@@ -87,6 +87,12 @@ Daily use (dashboard, `JobEngine.cmd`):
    automatically; sensitive ones (salary, notice, visa, consent, personal) wait there for you to confirm once, then are
    reused. Jobs that stopped on them show "needs your input": confirm the answers and click Apply again.
 
+Claude works in a **new Chrome window of its own**. When a form needs you (CAPTCHA, sign-in, a code, or a
+sensitive question), that tab **stays open**: the dashboard shows "⚠ Needs you", Claude goes on with the other
+jobs, then waits up to `agent.hold_minutes` (20) for you. Solve the CAPTCHA or answer the question (on the form
+or in the dashboard) and Claude fills the rest and submits; if you submit it yourself, Claude sees the
+confirmation and marks it applied. Finished it after Claude stopped waiting? Click **I finished it — mark applied**.
+
 Limits: max 10 applications per site per day (`boards.apply_caps`), 45–90 s between applications on the same site.
 CAPTCHAs, sign-ins, passwords and one-time codes are always left to you ("needs you").
 

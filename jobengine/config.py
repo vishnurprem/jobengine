@@ -194,6 +194,9 @@ class Agent(_Strict):
     """Claude Code (your subscription) applies in your Chrome through Claude in Chrome."""
     claude_path: str | None = None            # leave empty to find `claude` automatically
     pause_between_applications_s: tuple[int, int] = (45, 90)
+    # A form that needs you (CAPTCHA, sign-in, an answer) stays open in Claude's window; Claude waits this long
+    # for you to finish it, then submits or records it as applied. The tab is never closed.
+    hold_minutes: int = Field(20, ge=1, le=120)
 
 
 class Targeting(_Strict):

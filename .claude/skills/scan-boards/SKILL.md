@@ -14,8 +14,9 @@ JobEngine command (Bash, from the project root):
     .venv/Scripts/python.exe -m jobengine.cli agent <command> ...
 
 If the Chrome tools are deferred, load them in ONE ToolSearch call first:
-`select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__get_page_text`
-Use one new tab of your own (tabs_create_mcp).
+`select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__get_page_text`
+Start with `tabs_context_mcp` with `createIfEmpty: true` (a new Chrome window of your own) and work in its tab.
+If a site needs the owner (sign-in wall, CAPTCHA), leave that tab open, say so, and go on with the other sites.
 
 ## Steps
 

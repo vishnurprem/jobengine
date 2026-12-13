@@ -322,3 +322,60 @@ def test_brief_tailors_approved_job_and_keeps_approval(db, tmp_path, monkeypatch
         assert b["ok"], b
         assert b["documents"]["resume_pdf"].endswith(".pdf")
         assert s.exec(select(Application)).one().status == Status.approved
+
+
+# ---------- held forms: the owner finishes them in Claude's window ----------
+def test_held_job_can_be_marked_applied_after_owner_finishes(db):
+    with Session(db) as s:
+        _approve(s)
+        agent.record_result(s, CFG, 1, "needs_human", note="CAPTCHA", hold=True)
+        app = s.exec(select(Application)).one()
+        assert app.status == Status.needs_human
+        assert s.exec(select(EventLog).where(EventLog.type == "held_open")).first()
+        agent.record_result(s, CFG, 1, "applied", note="Thank you for applying")
+        assert s.exec(select(Application)).one().status == Status.applied
+
+
+def test_never_approved_job_cannot_be_marked_applied_by_claude(db):
+    with Session(db) as s:
+        app = s.exec(select(Application)).one()
+        app.status = Status.needs_human               # but approved_at is None
+        s.add(app)
+        s.commit()
+        with pytest.raises(PermissionError):
+            agent.record_result(s, CFG, 1, "applied")
+
+
+def test_wait_reports_answers_given_in_dashboard(db, monkeypatch):
+    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    with Session(db) as s:
+        _approve(s)
+        q = "Are you willing to sign a 2-year service bond?"
+        r = answers.learn(s, s.get(Job, 1), q, "No")
+        agent.record_result(s, CFG, 1, "needs_input", questions=[q], hold=True)
+        w = agent.wait_for_owner(s, CFG, 1, 30)
+        assert w["still_waiting_for"] == [q] and not w["stop_waiting"]
+        answers.owner_answer(s, r["id"], "No")
+        w = agent.wait_for_owner(s, CFG, 1, 30)
+        assert w["answered_now"] == {q: "No"} and w["still_waiting_for"] == []
+
+
+def test_wait_stops_when_owner_marks_applied(db, monkeypatch):
+    monkeypatch.setattr(agent.time, "sleep", lambda s: None)
+    with Session(db) as s:
+        _approve(s)
+        agent.record_result(s, CFG, 1, "needs_human", hold=True)
+        app = s.exec(select(Application)).one()
+        app.status = Status.applied                   # owner clicked "I finished it"
+        s.add(app)
+        s.commit()
+        assert agent.wait_for_owner(s, CFG, 1, 30)["stop_waiting"]
+
+
+def test_runner_flags_needs_you_and_asks_for_new_window():
+    cmd = agent_runner.PY + ' result 7 --status needs_human --hold --note "CAPTCHA"'
+    ev = {"type": "assistant",
+          "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]}}
+    assert agent_runner.describe(json.dumps(ev))[0].startswith("⚠ NEEDS YOU: job #7")
+    p = agent_runner.apply_prompt([{"id": 7, "company": "A", "title": "B", "route": "greenhouse form"}])
+    assert "createIfEmpty: true" in p and "never close" in p
