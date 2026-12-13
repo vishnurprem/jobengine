@@ -53,7 +53,7 @@ def page_html() -> str:
 
 
 # ---------------- actions ----------------
-def act_apply(ids: list[int], dry_run: bool = False) -> dict:
+def act_apply(ids: list[int], dry_run: bool = False, *, detail: str = "approved in dashboard (Apply)") -> dict:
     """Apply = approve the selected jobs. Forms JobEngine can fill itself (Greenhouse, Lever, Ashby, Rippling,
     Workable) are filled and submitted by code, with Claude answering only new questions as text. The rest
     (LinkedIn Easy Apply, other company sites) go to Claude in your Chrome, one short run per job.
@@ -84,13 +84,14 @@ def act_apply(ids: list[int], dry_run: bool = False) -> dict:
                 if worker.form_url(job)[0] is None and not agent_runner.find_claude():
                     skipped.append([jid, agent_runner.INSTALL_HINT])
                     continue
+                held = app.status in (Status.needs_input, Status.needs_human)   # its form may still be open
                 if app.status != Status.approved:
-                    set_status(s, app, Status.approved, by_owner=True, detail="approved in dashboard (Apply)")
+                    set_status(s, app, Status.approved, by_owner=True, detail=detail)
                 if worker.form_url(job)[0]:
                     code_ids.append(jid)                  # JobEngine fills and submits it itself
                 else:
                     jobs.append({"id": jid, "company": job.client_company or job.company, "title": job.title,
-                                 "route": r["label"]})
+                                 "route": r["label"], "resume": held})
             ok.append(jid)
         s.commit()
     if ok and dry_run:
@@ -110,11 +111,19 @@ def act_scan() -> dict:
 
 
 def act_answer(qid: int, answer: str) -> dict:
+    from .agent import ready_to_resume
     from .answers import owner_answer
 
     with _session() as s:
         row = owner_answer(s, qid, answer)
-        return {"ok": True, "id": row.id}
+        rid = row.id
+        ready = ready_to_resume(s, load_config())
+    # Jobs that stopped only for questions you have now answered go straight back in the apply queue
+    # (you approved them when you clicked Apply; your answer was the missing piece).
+    resumed = act_apply(ready, detail="resumed: you answered its question in the dashboard") if ready else {}
+    for jid in resumed.get("queued", []):
+        worker.STATE.say(f"resuming job {jid}: its question is answered now", jid)
+    return {"ok": True, "id": rid, "resumed": resumed.get("queued", []), "skipped": resumed.get("skipped", [])}
 
 
 def act_forget(qid: int) -> dict:

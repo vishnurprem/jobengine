@@ -211,6 +211,21 @@ def wait_for_owner(session: Session, cfg: Config, job_id: int, seconds: int = 30
             "stop_waiting": app.status not in HOLD_OK}
 
 
+def ready_to_resume(session: Session, cfg: Config) -> list[int]:
+    """Jobs the owner approved that stopped only for questions (needs_input), where every one of those
+    questions now has an answer (the owner saved it in the dashboard). They can go back in the queue."""
+    out = []
+    for app in session.exec(select(Application).where(Application.status == Status.needs_input)).all():
+        asked = [q for q in json.loads(app.flagged_questions_json or "[]") if isinstance(q, str) and q.strip()]
+        if app.approved_at is None or not asked:
+            continue
+        job = session.get(Job, app.job_id)
+        if job and all(bank.lookup(session, cfg, job, q.removeprefix("(optional essay) "))["status"] == "known"
+                       for q in asked):
+            out.append(app.job_id)
+    return out
+
+
 # ---------------- jobs read from boards in Chrome ----------------
 def ingest(session: Session, cfg: Config, items: list[dict]) -> dict:
     from .discover.base import RawJob

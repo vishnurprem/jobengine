@@ -632,9 +632,13 @@ if (LIVE){
     const b = e.target.closest('[data-q]'); if (!b) return;
     const id = +b.dataset.q;
     try {
-      if (b.dataset.op === 'save') await post('/api/answer', {id, answer: $('#qa-' + id).value});
+      let msg = 'Saved';
+      if (b.dataset.op === 'save') {
+        const r = await post('/api/answer', {id, answer: $('#qa-' + id).value});
+        if (r && r.resumed && r.resumed.length) { msg = `Saved. Applying again to job ${r.resumed.join(', ')} — its question is answered now`; poll(); }
+      }
       if (b.dataset.op === 'forget') { if (!confirm('Forget this question and its answer?')) return; await post('/api/forget', {id}); }
-      toast('Saved'); await refresh();
+      toast(msg); await refresh();
     } catch (err) { toast('Error: ' + err.message); }
   });
   renderFilters(); poll();

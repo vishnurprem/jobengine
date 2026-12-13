@@ -45,7 +45,12 @@ INSTALL_HINT = ("Claude Code is not installed as a command. In PowerShell run:  
 
 def apply_prompt(jobs: list[dict]) -> str:
     lines = "\n".join(f"- job {j['id']}: {j['company']} — {j['title']} ({j['route']})" for j in jobs)
-    return (
+    resume = [j["id"] for j in jobs if j.get("resume")]
+    again = (f"RESUMING job(s) {', '.join(map(str, resume))}: an earlier run left the form open for the owner, who "
+             "has now answered in the dashboard. If tabs_context shows that form's tab in your window, continue "
+             "there: re-read it, fill only what is still empty (answers are in the brief's learned_answers), "
+             "then submit. Otherwise start the job fresh.\n\n") if resume else ""
+    return again + (
         "The owner selected these jobs in the JobEngine dashboard and clicked Apply. That click is their approval to "
         "fill in and SUBMIT an application for each of them, in their own Chrome, using their profile:\n"
         f"{lines}\n\n"

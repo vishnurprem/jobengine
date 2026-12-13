@@ -181,6 +181,7 @@ class WorkerState:
 
 STATE = WorkerState()
 _LOCK = threading.Lock()
+_HELD: dict[int, object] = {}        # job id -> form page left open for the owner
 
 
 def submitted_last_24h(session: Session, ats: str) -> list[dt.datetime]:
@@ -309,6 +310,12 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
                     return "stopped"
     _ensure_documents(session, cfg, job, app)
     out_dir = Path(app.resume_path).parent
+    old = _HELD.pop(job_id, None)            # resuming: the form left open last time is replaced by a fresh one
+    if old is not None:
+        try:
+            old.close()
+        except Exception:  # noqa: BLE001 — the owner may have closed it already
+            pass
     page = ctx.new_page()
     try:
         STATE.current["step"] = "opening form"
@@ -460,6 +467,7 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
             keep = os.environ.get("JOBENGINE_HEADLESS") != "1" and (
                 dry_run or app.status in (Status.needs_input, Status.needs_human))
             if keep:
+                _HELD[job_id] = page
                 say("form left open in the browser window for you")
             else:
                 page.close()
