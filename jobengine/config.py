@@ -197,6 +197,11 @@ class Agent(_Strict):
     # A form that needs you (CAPTCHA, sign-in, an answer) stays open in Claude's window; Claude waits this long
     # for you to finish it, then submits or records it as applied. The tab is never closed.
     hold_minutes: int = Field(20, ge=1, le=120)
+    # Token budget (owner, 2026-12-13: ≤10% of the old usage). Forms on supported ATS are filled by code; only
+    # leftover questions go to Claude as text (answer_model). Other sites: one short Claude-in-Chrome run per job.
+    answer_model: str = "haiku"
+    apply_model: str = "sonnet"
+    max_turns_per_job: int = Field(35, ge=5, le=80)
 
 
 class Targeting(_Strict):
@@ -218,6 +223,9 @@ class Targeting(_Strict):
     sites: list[Site]
     boards: Boards = Boards()
     agent: Agent = Agent()
+    # "Find new jobs" runs by itself at these local times while the dashboard (JobEngine.cmd) is open.
+    # Speed matters: most jobs get 100+ applicants within 12 h. Code only — no AI tokens.
+    discover_times: list[str] = ["07:00", "13:00", "19:00"]
 
 
 # ---------- form_answers.yaml ----------

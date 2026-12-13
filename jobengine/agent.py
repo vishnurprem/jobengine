@@ -47,8 +47,9 @@ def route(job: Job) -> dict:
     if kind:   # Claude opens the human-facing posting (embed URLs can redirect to a careers home page)
         return {"mode": "employer", "url": override or job.apply_url or url, "key": kind, "label": f"{kind} form"}
     candidates = [override, job.apply_url, job.source_url]
+    boards = ("himalayas.app", "uxjobs.io", "weworkremotely.com", "jobicy.com", "arbeitnow.com")
     employer = next((u for u in candidates if u and u.startswith("http") and not account_site(u)
-                     and "himalayas.app" not in u and "uxjobs.io" not in u), None)
+                     and not any(b in u for b in boards)), None)
     if employer:
         host = urlparse(employer).netloc.lower().removeprefix("www.")
         return {"mode": "employer", "url": employer, "key": host, "label": f"employer site ({host})"}

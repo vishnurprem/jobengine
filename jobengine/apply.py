@@ -364,6 +364,8 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
                 say(f"could not upload '{f['label'][:60]}': {str(e).splitlines()[0]}")
             page.wait_for_timeout(4000)
             raw, answers = scan()
+        STATE.current["step"] = "answering new questions"
+        answers = resolve_unknown(session, cfg, job, raw, answers, out_dir, say, app_id=app.id)
         STATE.current["step"] = "filling"
         for f, a in zip(raw, answers, strict=True):
             if a.value is None or f["type"] == "file":
@@ -463,6 +465,63 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
                 page.close()
         except Exception:  # noqa: BLE001
             pass
+
+
+_NEVER_ASK = re.compile(r"password|passcode|\botp\b|verification code|security question|captcha", re.I)
+
+
+def resolve_unknown(session, cfg: Config, job: Job, raw: list[dict], answers: list, out_dir: Path, say,
+                    *, app_id: int | None = None, asker=None) -> list:
+    """Fill the questions the fixed rules could not: question bank first, then ONE text-only Claude call for the
+    rest (apply.ask). Sensitive answers and empty answers wait for the owner (question bank 'pending')."""
+    from . import answers as bank
+
+    if asker is None:
+        from .ask import ask as asker
+    todo = []
+    for i, (f, a) in enumerate(zip(raw, answers, strict=True)):
+        if a.value is not None or f["type"] == "file" or not f["label"].strip() or _NEVER_ASK.search(f["label"]):
+            continue
+        hit = bank.lookup(session, cfg, job, f["label"], options=f["options"], ftype=f["type"], out_dir=out_dir)
+        if hit["status"] == "known":
+            a.value, a.source, a.note = hit["answer"], hit["source"], "from your saved answers"
+            continue
+        if hit["status"] == "pending":
+            a.note = "waiting for your answer under 'Questions from application forms'"
+            continue
+        if hit["kind"] == "sensitive" and not f["required"]:
+            continue                                   # optional sensitive questions stay blank
+        todo.append((i, f))
+    if not todo:
+        return answers
+    questions = [{"id": i, "question": f["label"][:400], "type": f["type"], "required": f["required"],
+                  **({"options": f["options"][:30]} if f["options"] else {})} for i, f in todo]
+    jobinfo = {"company": job.client_company or job.company, "title": job.title, "location": job.location,
+               "description": (job.description or "")[:3000]}
+    say(f"asking Claude (text only) about {len(todo)} new question(s)")
+    try:
+        res = asker(cfg, bank.approved_facts(session), jobinfo, questions)
+    except Exception as e:  # noqa: BLE001 — the owner answers instead; the form waits
+        say(f"could not ask Claude: {str(e)[:160]}")
+        return answers
+    u = res.get("usage") or {}
+    log_event(session, "ai_answers", {"questions": len(todo), "model": cfg.targeting.agent.answer_model,
+                                      "input_tokens": sum(int(u.get(k) or 0) for k in (
+                                          "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")),
+                                      "output_tokens": int(u.get("output_tokens") or 0),
+                                      "cost_usd": res.get("cost_usd")}, app_id)
+    for i, f in todo:
+        given = res["answers"].get(i)
+        learned = bank.learn(session, job, f["label"], given, options=f["options"], source="claude-text")
+        if learned["use_now"] and given:
+            fit = bank._fits_options(given, f["options"])
+            if fit is not None:
+                answers[i].value, answers[i].source = fit, f"claude-text (saved as question #{learned['id']})"
+                continue
+        answers[i].note = ("waiting for your answer under 'Questions from application forms'"
+                           if learned["status"] == "pending" else "Claude could not answer from your profile")
+    session.commit()
+    return answers
 
 
 _GENERIC_LABEL = re.compile(r"^(search|select|choose|)$", re.I)

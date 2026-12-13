@@ -201,3 +201,9 @@ companies:
   - {name: Deriv, ats: workable, slug: deriv, categories: [fintech], regions: [uae, global], enabled: false, verify_note: 'unverified: rate-limited', verified_on: '2026-12-12'}
   - {name: Calo, ats: lever, slug: calo, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
   - {name: Noon, ats: greenhouse, slug: noon, categories: [consumer], regions: [uae], enabled: false, verify_note: board not found, verified_on: '2026-12-12'}
+
+  # Workday career sites (public jobs endpoint behind the employer's own careers page), verified 2026-12-14
+  - {name: Salesforce, ats: workday, slug: salesforce, host: salesforce.wd12.myworkdayjobs.com, site: External_Career_Site, categories: [established, saas_b2b, ai_native], regions: [india, us, global], verified_on: '2026-12-14'}
+  - {name: Target, ats: workday, slug: target, host: target.wd5.myworkdayjobs.com, site: targetcareers, categories: [established, consumer], regions: [india, us], verified_on: '2026-12-14'}
+  - {name: Adobe, ats: workday, slug: adobe, host: adobe.wd5.myworkdayjobs.com, site: external_experienced, categories: [established, saas_b2b, ai_native], regions: [india, us, global], verified_on: '2026-12-14'}
+  - {name: Mastercard, ats: workday, slug: mastercard, host: mastercard.wd1.myworkdayjobs.com, site: CorporateCareers, categories: [established, fintech], regions: [india, uae, global], verified_on: '2026-12-14'}

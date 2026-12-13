@@ -3,6 +3,7 @@
 runs/
 data/
 .venv/
+.venv-media/
 __pycache__/
 *.pyc
 .pytest_cache/

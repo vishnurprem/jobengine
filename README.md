@@ -59,6 +59,26 @@ uv run jobengine import-url "https://jobs.lever.co/acme/123"   # public employer
 
 `scorer: llm` uses the Anthropic API instead (needs credit).
 
+## Step 1 (2026-12-14): cheaper applying, more sources
+
+**Token budget.** Applying used ~2 M tokens per job (one long Claude-in-Chrome run re-reading its history every
+step). Now:
+- Greenhouse, Lever, Ashby, Rippling, Workable forms are filled and submitted **by code**. Questions code can't
+  answer go to the question bank, then to Claude **as text in one call per form** (`agent.answer_model`, default
+  haiku): measured ~42 k tokens per form (~2 % of before). Sensitive answers still wait for you.
+- Other sites (LinkedIn Easy Apply, company sites) go to Claude in Chrome **one short run per job**
+  (`agent.apply_model`, `agent.max_turns_per_job`), no waiting loops, no screenshots unless needed.
+- The Chrome board scan reads each result page with one script (~3 steps per page) and never opens Naukri.
+
+**Sources (no AI tokens):** company boards incl. **Workday** (Salesforce, Target, Adobe, Mastercard), Himalayas,
+UX Jobs, **We Work Remotely, Jobicy, Arbeitnow**, LinkedIn public listings. Searches run by themselves at
+`discover_times` (07:00, 13:00, 19:00) while the dashboard is open. Not used: RemoteOK and Naukri (their robots.txt
+turns away AI agents), Remotive (robots.txt disallows its API).
+
+**Send to JobEngine** (dashboard → drag the button to Chrome's bookmarks bar): on any job page you're viewing
+(Naukri, Indeed, LinkedIn, Wellfound…) one click saves and scores it; on a search results page it saves every card
+to "Saved from lists". Only the page you're looking at is sent, when you click.
+
 ## Applying with Claude in Chrome (Phase 5)
 
 JobEngine finds, scores and tailors; **Claude applies in your own Chrome** (Claude in Chrome), on your Claude

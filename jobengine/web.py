@@ -48,21 +48,19 @@ def page_html() -> str:
         data = collect(s, cfg, live=True)
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=select_autoescape(["html", "j2"]))
     return env.get_template("dashboard.html.j2").render(
-        data_json=json.dumps(data, default=str).replace("</", "<\\/"), d=data, live=True, token=TOKEN)
+        data_json=json.dumps(data, default=str).replace("</", "<\\/"), d=data, live=True, token=TOKEN,
+        bookmarklet=BOOKMARKLET)
 
 
 # ---------------- actions ----------------
 def act_apply(ids: list[int], dry_run: bool = False) -> dict:
-    """Apply = approve the selected jobs and hand them to Claude in your Chrome. Test fill = the old Playwright
-    filler, without submitting (supported ATS forms only)."""
+    """Apply = approve the selected jobs. Forms JobEngine can fill itself (Greenhouse, Lever, Ashby, Rippling,
+    Workable) are filled and submitted by code, with Claude answering only new questions as text. The rest
+    (LinkedIn Easy Apply, other company sites) go to Claude in your Chrome, one short run per job.
+    Test fill = the code filler without submitting (supported ATS forms only)."""
     from . import agent, agent_runner
 
-    if not dry_run:
-        if agent_runner.running():
-            raise ValueError("Claude is still working on the previous batch; wait for it or stop it")
-        if not agent_runner.find_claude():
-            raise ValueError(agent_runner.INSTALL_HINT)
-    ok, skipped, jobs = [], [], []
+    ok, skipped, jobs, code_ids = [], [], [], []
     with _session() as s:
         for jid in ids:
             app = s.exec(select(Application).where(Application.job_id == jid)).first()
@@ -83,17 +81,26 @@ def act_apply(ids: list[int], dry_run: bool = False) -> dict:
                 if r["mode"] == "none":
                     skipped.append([jid, r["label"]])
                     continue
+                if worker.form_url(job)[0] is None and not agent_runner.find_claude():
+                    skipped.append([jid, agent_runner.INSTALL_HINT])
+                    continue
                 if app.status != Status.approved:
                     set_status(s, app, Status.approved, by_owner=True, detail="approved in dashboard (Apply)")
-                jobs.append({"id": jid, "company": job.client_company or job.company, "title": job.title,
-                             "route": r["label"]})
+                if worker.form_url(job)[0]:
+                    code_ids.append(jid)                  # JobEngine fills and submits it itself
+                else:
+                    jobs.append({"id": jid, "company": job.client_company or job.company, "title": job.title,
+                                 "route": r["label"]})
             ok.append(jid)
         s.commit()
     if ok and dry_run:
         worker.enqueue(ok, dry_run=True, engine=ENGINE)
-    elif ok:
-        agent_runner.start("apply", agent_runner.apply_prompt(jobs), ok)
-    return {"queued": ok, "skipped": skipped}
+        return {"queued": ok, "skipped": skipped}
+    if code_ids:
+        worker.enqueue(code_ids, engine=ENGINE)
+    if jobs:
+        agent_runner.queue_apply(jobs)
+    return {"queued": ok, "skipped": skipped, "by_code": code_ids, "by_claude": [j["id"] for j in jobs]}
 
 
 def act_scan() -> dict:
@@ -257,6 +264,68 @@ def act_discover() -> dict:
     return {"ok": True}
 
 
+# ---------------- Send to JobEngine (bookmark button) ----------------
+# Runs on the job page the owner is viewing: collects that page's job data and hands it to a small JobEngine
+# window (window.postMessage), which saves it. Job sites' security policies block a page from calling a local
+# server directly; a window of our own avoids that without weakening anything.
+BOOKMARKLET = (
+    "javascript:(()=>{const O='http://127.0.0.1:8765';"
+    "const ld=[...document.querySelectorAll('script[type=\"application/ld+json\"]')].map(s=>s.textContent).slice(0,20);"
+    "const re=/job-listings-|jobs\\/view\\/|viewjob|[?&]jk=|job-listing\\/|wellfound\\.com\\/jobs\\/|foundit\\.in\\/job\\/|"
+    "iimjobs\\.com\\/j\\/|instahyre\\.com\\/job-|hirist\\.[a-z]+\\/j\\/|cutshort\\.io\\/job\\//;"
+    "const links=[...document.querySelectorAll('a[href]')].filter(a=>re.test(a.href)).slice(0,200).map(a=>{"
+    "const c=a.closest('article,li,[data-job-id],[data-jk],[class*=\"jobTuple\"],[class*=\"job-card\"],"
+    "[class*=\"job_seen\"],[class*=\"srp-jobtuple\"]')||a;"
+    "return{href:a.href,text:(a.innerText||'').trim().slice(0,200),card:(c.innerText||'').trim().slice(0,800)}});"
+    "const d={url:location.href,title:document.title,ld,links,text:(document.body.innerText||'').slice(0,60000)};"
+    "const w=window.open(O+'/clip','jobengine_clip','width=460,height=520');"
+    "const f=e=>{if(e.origin===O&&e.data==='jobengine-ready'){w.postMessage({type:'jobengine-clip',page:d},O);"
+    "window.removeEventListener('message',f)}};window.addEventListener('message',f)})()"
+)
+
+CLIP_PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Send to JobEngine</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;margin:24px;color:#1b1c1e;background:#f6f6f3}
+h1{font-size:16px;margin:0 0 10px}.ok{color:#1f8a4c}.bad{color:#c0392b}li{margin:3px 0}</style></head>
+<body><h1>Send to JobEngine</h1><div id="s">Waiting for the job page…</div><ul id="l"></ul>
+<script>
+const TOKEN = %TOKEN%;
+const s = document.getElementById('s'), l = document.getElementById('l');
+window.addEventListener('message', async e => {
+  if (e.source !== window.opener || !e.data || e.data.type !== 'jobengine-clip') return;
+  s.textContent = 'Saving and scoring…';
+  try {
+    const r = await fetch('/api/clip', {method: 'POST', headers: {'Content-Type': 'application/json',
+      'X-JobEngine-Token': TOKEN}, body: JSON.stringify(e.data.page)});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    s.className = 'ok';
+    s.textContent = j.kind === 'leads'
+      ? `Saved ${j.new} new job(s) from this list (${j.already_had} already in JobEngine). Open one and click the button again to get its full description.`
+      : (j.new ? 'Saved and scored. It is on your dashboard.' : 'Already in JobEngine (updated).');
+    (j.titles || []).forEach(t => { const li = document.createElement('li'); li.textContent = t; l.appendChild(li); });
+    setTimeout(() => window.close(), 6000);
+  } catch (err) { s.className = 'bad'; s.textContent = 'Could not save: ' + err.message; }
+});
+if (window.opener) window.opener.postMessage('jobengine-ready', '*');
+else s.textContent = 'Open this from the "Send to JobEngine" bookmark on a job page.';
+</script></body></html>"""
+
+
+# ---------------- private remote access (Tailscale) ----------------
+def _tailnet_ok(host: str, ts_login: str | None, peer: str) -> bool:
+    """Allow the dashboard's private Tailscale address (`tailscale serve`), nothing else.
+
+    `tailscale serve` runs on this PC and forwards from 127.0.0.1, adding the signed-in Tailscale user's login.
+    Only devices in your own tailnet can reach it (never `tailscale funnel`, which would make it public). If
+    JOBENGINE_TAILSCALE_USERS is set (comma-separated logins), only those people are let in."""
+    import os
+
+    if not host.endswith(".ts.net") or peer != "127.0.0.1" or not ts_login:
+        return False
+    allowed = [u.strip().lower() for u in os.environ.get("JOBENGINE_TAILSCALE_USERS", "").split(",") if u.strip()]
+    return not allowed or ts_login.lower() in allowed
+
+
 # ---------------- HTTP ----------------
 class Handler(BaseHTTPRequestHandler):
     server_version = "JobEngine"
@@ -265,8 +334,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _host_ok(self) -> bool:
-        host = (self.headers.get("Host") or "").split(":")[0]
-        return host in ("127.0.0.1", "localhost")
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if host in ("127.0.0.1", "localhost"):
+            return True
+        return _tailnet_ok(host, self.headers.get("Tailscale-User-Login"), self.client_address[0])
 
     def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
         self.send_response(code)
@@ -285,6 +356,9 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/":
             return self._send(200, page_html().encode(), "text/html; charset=utf-8")
+        if u.path == "/clip":
+            return self._send(200, CLIP_PAGE.replace("%TOKEN%", json.dumps(TOKEN)).encode(),
+                              "text/html; charset=utf-8")
         if u.path == "/api/data":
             from .dashboard import collect
 
@@ -311,7 +385,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok() or self.headers.get("X-JobEngine-Token") != TOKEN:
             return self._send(HTTPStatus.FORBIDDEN, b'{"error":"forbidden"}')
         origin = self.headers.get("Origin", "")
-        if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
+        own_host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if origin and (urlparse(origin).hostname or "").lower() not in ("127.0.0.1", "localhost", own_host):
             return self._send(HTTPStatus.FORBIDDEN, b'{"error":"bad origin"}')
         try:
             body = json.loads(raw_body or b"{}")
@@ -347,6 +422,11 @@ class Handler(BaseHTTPRequestHandler):
                 f = Filters.model_validate(body)
                 save_filters(f)
                 return self._json(f.model_dump())
+            if path == "/api/clip":
+                from .clip import clip
+
+                with _session() as s:
+                    return self._json(clip(s, load_config(), body))
             if path == "/api/import":
                 return self._json(act_import(body.get("url", ""), body.get("text", ""), body.get("company", ""),
                                              body.get("title", ""), body.get("location", "")))
@@ -357,12 +437,49 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(e)}, 400)
 
 
+def due_slots(times: list[str], now, done: set[str]) -> list[str]:
+    """Slots ('YYYY-MM-DD HH:MM') whose time has passed today and that have not run yet. A slot more than
+    2 hours old is skipped (the PC was off), so opening JobEngine late doesn't fire a stale run."""
+    import datetime as dt
+
+    out = []
+    for t in times:
+        try:
+            hh, mm = (int(x) for x in t.split(":"))
+        except ValueError:
+            continue
+        at = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        key = at.strftime("%Y-%m-%d %H:%M")
+        if key not in done and at <= now < at + dt.timedelta(hours=2):
+            out.append(key)
+    return out
+
+
+def _scheduler() -> None:
+    """Runs 'Find new jobs' at targeting.discover_times while the dashboard is open (code only, no tokens)."""
+    import datetime as dt
+    import time
+
+    done: set[str] = set()
+    while True:
+        try:
+            slots = due_slots(load_config().targeting.discover_times, dt.datetime.now(), done)
+            if slots and not JOBS_RUNNING["discover"]:
+                done.update(slots)
+                worker.STATE.say(f"scheduled search ({slots[-1][-5:]}): finding new jobs")
+                act_discover()
+        except Exception as e:  # noqa: BLE001 — the scheduler must never stop the dashboard
+            worker.STATE.say(f"scheduled search failed: {str(e)[:120]}")
+        time.sleep(60)
+
+
 def serve(port: int = 8765, open_browser: bool = True) -> None:
     global ENGINE
     ENGINE = get_engine()
     migrate(ENGINE)
     load_filters()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=_scheduler, daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
     print(f"JobEngine dashboard: {url}  (Ctrl+C to stop)")
     if open_browser:

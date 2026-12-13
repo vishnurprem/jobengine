@@ -184,7 +184,9 @@ MIGRATIONS: list[Callable[[Engine], None]] = [_m1_initial, _m2_question_bank]
 
 
 def get_engine(path: Path | None = None) -> Engine:
-    path = path or DATA_DIR / "jobengine.db"
+    import os
+
+    path = path or Path(os.environ.get("JOBENGINE_DB") or DATA_DIR / "jobengine.db")   # JOBENGINE_DB: test copies
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(f"sqlite:///{path.as_posix()}")
 

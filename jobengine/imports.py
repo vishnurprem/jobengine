@@ -45,9 +45,17 @@ def account_site(url: str) -> str | None:
     return next((name for dom, name in ACCOUNT_SITES.items() if host.endswith(dom)), None)
 
 
+_ID_PARAMS = ("jk", "gh_jid", "currentJobId", "jobId", "id")   # query params that identify the job itself
+
+
 def clean_url(url: str) -> str:
-    u = url.split("?")[0].rstrip("/")
-    return u
+    """Drop tracking (?utm…, #…) but keep a parameter that IS the job's id (Indeed's ?jk=…, ?gh_jid=…)."""
+    from urllib.parse import parse_qs
+
+    base, _, query = url.split("#")[0].partition("?")
+    q = parse_qs(query)
+    keep = next((f"{k}={q[k][0]}" for k in _ID_PARAMS if q.get(k)), None)
+    return base.rstrip("/") + (f"?{keep}" if keep else "")
 
 
 def import_url(session: Session, url: str) -> tuple[str, int]:

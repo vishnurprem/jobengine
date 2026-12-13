@@ -94,6 +94,9 @@ sites:
   - {name: Company career pages, tier: ats, method: public_ats_api, enabled: true}   # see config/companies.yaml
   - {name: Himalayas, tier: aggregator, method: public_api, url: "https://himalayas.app/api", enabled: true}
   - {name: UX Jobs, tier: aggregator, method: public_feed, url: "https://jobs.uxjobs.io/developers/", enabled: true}
+  - {name: We Work Remotely, tier: aggregator, method: public_feed, url: "https://weworkremotely.com/", enabled: true}
+  - {name: Jobicy, tier: aggregator, method: public_api, url: "https://jobicy.com/jobs-rss-feed", enabled: true}
+  - {name: Arbeitnow, tier: aggregator, method: public_api, url: "https://www.arbeitnow.com/api/job-board-api", enabled: true}
   - {name: AI Design Jobs, tier: aggregator, method: public_page, url: "https://aidj.work/", enabled: false}
   - {name: Design Engineer, tier: aggregator, method: public_page, url: "https://designengineer.io/", enabled: false}
   - {name: RemJobs, tier: aggregator, method: public_page, url: "https://www.remjobs.works/jobs/remote/india/product-designer", enabled: false}
@@ -124,9 +127,9 @@ boards:
   chrome_searches:
     - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Lead%20Product%20Designer&location=India&f_TPR=r604800"}
     - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Senior%20Product%20Designer&location=India&f_TPR=r604800"}
-    - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Product%20Designer&location=Dubai&f_TPR=r604800"}
-    - {site: naukri, url: "https://www.naukri.com/lead-product-designer-jobs?experience=10&jobAge=7"}
-    - {site: naukri, url: "https://www.naukri.com/senior-product-designer-jobs?experience=10&jobAge=7"}
+    - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Product%20Designer&location=United%20Arab%20Emirates&geoId=104305776&f_TPR=r604800"}
+    # Naukri is not scanned: its robots.txt asks AI agents (Claude included) to stay off the site.
+    # Add Naukri jobs yourself with the "Send to JobEngine" bookmark button while you browse.
     - {site: indeed, url: "https://in.indeed.com/jobs?q=lead+product+designer&fromage=7"}
     - {site: indeed, url: "https://in.indeed.com/jobs?q=senior+product+designer&fromage=7"}
   chrome_pages_per_search: 2

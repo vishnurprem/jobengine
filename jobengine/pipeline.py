@@ -51,6 +51,11 @@ def discover(session: Session, cfg: Config, sources: list[str] | None = None) ->
         adapters.append(Himalayas(http))
     if "UX Jobs" in enabled and (not sources or "uxjobs" in sources):
         adapters.append(UXJobs(http))
+    from .discover.feeds import Arbeitnow, Jobicy, WeWorkRemotely
+
+    for cls, key in ((WeWorkRemotely, "weworkremotely"), (Jobicy, "jobicy"), (Arbeitnow, "arbeitnow")):
+        if cls.name in enabled and (not sources or key in sources or "feeds" in sources):
+            adapters.append(cls(http))
     if t.boards.public_linkedin.enabled and "LinkedIn Jobs" in enabled and (not sources or "linkedin" in sources):
         from .discover.linkedin import LinkedInPublic
 

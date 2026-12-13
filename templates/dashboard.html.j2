@@ -150,6 +150,17 @@ button.btn:disabled{opacity:.5;cursor:default}
   <section class="worker" id="worker"></section>
   <details class="panel filters" id="filters"><summary>My filters <span class="meta" id="fsum"></span></summary>
     <div class="fgrid" id="fgrid"></div></details>
+  <details class="panel filters" id="sendbtn"><summary>“Send to JobEngine” button for Naukri, Indeed, LinkedIn, Wellfound…
+    <span class="meta">· one click on a job page you're viewing saves it here</span></summary>
+    <div style="padding:6px 14px 14px;font-size:13px;line-height:1.6">
+      <p style="margin:0 0 10px">1. Drag this button to your Chrome bookmarks bar (press Ctrl+Shift+B if the bar is hidden):
+        <a class="btn primary" href="{{ bookmarklet }}" onclick="event.preventDefault(); toast('Drag it to the bookmarks bar, don’t click it here')"
+           style="margin-left:6px">Send to JobEngine</a></p>
+      <p style="margin:0 0 6px">2. Browse Naukri, Indeed, LinkedIn or any job site as usual, signed in. On a <b>job page</b>, click the bookmark:
+        the full job is saved, scored and tailored. On a <b>search results page</b>, every job card is saved to the
+        “Saved from lists” tab; open the ones you like and click again to add their description.</p>
+      <p class="meta" style="margin:0">It only sends the page you are looking at, when you click. No robot visits those sites. Works on this PC (JobEngine must be running).</p>
+    </div></details>
   <details class="panel filters" id="addjob"><summary>Add a job from LinkedIn, Naukri, Indeed or any link
     <span class="meta">· paste it here and it gets scored, tailored and tracked like the rest</span></summary>
     <div class="fgrid">
@@ -218,6 +229,7 @@ const TABS = [
   ['all', 'All scored', j => j.score !== null],
   ['below', 'Below ' + D.min_score, j => j.list === 'below'],
   ['restricted', 'Restricted / ineligible', j => j.list === 'restricted'],
+  ...(LIVE ? [['leads', 'Saved from lists', j => j.list === 'lead']] : []),
   ['filtered', 'Filtered & duplicates', j => j.list === 'filtered' || j.list === 'duplicate'],
   ['everything', 'Everything', j => true],
   ['activity', 'Activity', null], ['sources', 'Sources', null]];
@@ -267,9 +279,44 @@ function render(){
     : sort === 'company' ? (a,b) => a.company.localeCompare(b.company)
     : (a,b) => (b.score ?? -1) - (a.score ?? -1) || (a.age ?? 999) - (b.age ?? 999));
   if (!rows.length) return $('#view').innerHTML = emptyState();
-  $('#view').innerHTML = `<div class="list">${rows.slice(0, limit).map(card).join('')}</div>` +
+  $('#view').innerHTML = selBar(rows) + `<div class="list">${rows.slice(0, limit).map(card).join('')}</div>` +
     (rows.length > limit ? `<div class="more"><button class="btn" id="more">Show ${Math.min(60, rows.length - limit)} more of ${rows.length - limit}</button></div>` : '');
   const m = $('#more'); if (m) m.onclick = () => { limit += 60; render(); };
+  lastRows = rows;
+  wireSelBar(rows);
+}
+let lastRows = [];
+function refreshSelBar(){            // update the select-all line after ticking one card, without redrawing cards
+  const bar = document.querySelector('.selbar'); if (!bar) return;
+  bar.outerHTML = selBar(lastRows); wireSelBar(lastRows);
+}
+
+// Select several jobs at once: every job on this tab that can be applied to, or just the approved ones; untick any.
+const canApply = j => APPLYABLE.includes(j.status) && j.list !== 'filtered' && j.list !== 'duplicate' && j.form && j.form.ats;
+function selBar(rows){
+  if (!LIVE) return '';
+  const pick = rows.filter(canApply), appr = rows.filter(j => j.status === 'approved' && canApply(j));
+  const on = pick.filter(j => selected.has(j.id)).length;
+  return `<div class="tools selbar" style="align-items:center;margin-bottom:10px">
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px">
+      <input type="checkbox" class="pick" id="sel-all" ${pick.length && on === pick.length ? 'checked' : ''} ${pick.length ? '' : 'disabled'}>
+      Select all ready to apply on this tab (${pick.length})</label>
+    ${appr.length ? `<button class="btn" id="sel-appr">Select approved (${appr.length})</button>` : ''}
+    ${selected.size ? `<button class="btn" id="sel-none">Clear selection</button><span class="meta">${selected.size} selected — untick any you don’t want, then use the bar at the bottom</span>` : ''}
+  </div>`;
+}
+function wireSelBar(rows){
+  if (!LIVE) return;
+  const pick = rows.filter(canApply), all = $('#sel-all');
+  if (all){
+    const on = pick.filter(j => selected.has(j.id)).length;
+    all.indeterminate = on > 0 && on < pick.length;
+    all.onchange = () => { all.checked ? pick.forEach(j => selected.add(j.id)) : pick.forEach(j => selected.delete(j.id)); render(); renderBulk(); };
+  }
+  const ap = $('#sel-appr');
+  if (ap) ap.onclick = () => { rows.filter(j => j.status === 'approved' && canApply(j)).forEach(j => selected.add(j.id)); render(); renderBulk(); };
+  const nn = $('#sel-none');
+  if (nn) nn.onclick = () => { selected.clear(); render(); renderBulk(); };
 }
 
 function emptyState(){
@@ -456,14 +503,14 @@ async function doApply(ids, dry){
   if (!confirm(msg)) return;
   try { const r = await post('/api/apply', {ids, dry_run: !!dry});
     toast(`${r.queued.length} queued` + (r.skipped.length ? ` · skipped: ${r.skipped.map(s => '#' + s[0] + ' ' + s[1]).join('; ')}` : ''));
-    selected.clear(); await refresh(); poll();
+    selected.clear(); await refresh(); renderBulk(); poll();
   } catch (e) { toast('Error: ' + e.message); }
 }
 
 $('#view').addEventListener('click', async e => {
   const pick = e.target.closest('[data-pick]');
   if (pick){ const d = pick.closest('details'), was = d.open; setTimeout(() => { d.open = was; }, 0);
-    const id = +pick.dataset.pick; pick.checked ? selected.add(id) : selected.delete(id); renderBulk(); return; }
+    const id = +pick.dataset.pick; pick.checked ? selected.add(id) : selected.delete(id); renderBulk(); refreshSelBar(); return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   e.preventDefault(); const id = +b.dataset.id, act = b.dataset.act;
   try {
@@ -552,7 +599,8 @@ async function poll(){
       $('#discmsg').textContent = w0.discover.message || '';
       $('#discover').disabled = w0.discover.discover;
       $('#scan').disabled = ag.running;
-      const needYou = ag.running && ag.log.slice(0, 40).some(l => l.msg.startsWith('⚠ NEEDS YOU'));
+      const runStart = ag.log.findIndex(l => l.msg.startsWith('Claude started'));   // newest first: this run only
+      const needYou = ag.running && ag.log.slice(0, runStart < 0 ? 40 : runStart).some(l => l.msg.startsWith('⚠ NEEDS YOU'));
       document.title = needYou ? '⚠ Needs you · JobEngine' : 'JobEngine · Dashboard';
       if (needYou && !poll.alerted){ poll.alerted = true; toast('Claude needs you in its Chrome window — see the log above'); }
       if (!ag.running) poll.alerted = false;

@@ -43,6 +43,8 @@ ignore = ["B008"]  # typer.Option in defaults is the Typer idiom
 [tool.ruff.lint.per-file-ignores]
 "jobengine/apply.py" = ["E501"]    # embedded browser JavaScript and long regexes
 "jobengine/prefill.py" = ["E501"]  # one rule per line reads better than wrapped lambdas
+"jobengine/web.py" = ["E501"]      # embedded bookmarklet / page JavaScript
+"tests/*.py" = ["E501"]            # long fixture lines
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

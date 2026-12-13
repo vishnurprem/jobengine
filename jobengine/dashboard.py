@@ -74,7 +74,10 @@ def collect(session: Session, cfg: Config, live: bool = False) -> dict:
         s, a = scores.get(j.id), apps.get(j.id)
         reasons = json.loads(j.filter_reasons_json or "[]")
         posted = j.posted_at if (j.posted_at is None or j.posted_at.tzinfo) else j.posted_at.replace(tzinfo=dt.UTC)
-        if reasons:
+        lead = '"lead": true' in (j.flags_json or "")
+        if reasons == ["description_missing"] and lead and not j.duplicate_of:
+            lst = "lead"                     # clipped from a search page: open the job and click Send again
+        elif reasons:
             lst = "duplicate" if j.duplicate_of else "filtered"
         elif s is None:
             lst = "unscored"

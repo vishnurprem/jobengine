@@ -2,7 +2,8 @@
 Claude in your Chrome. Uses your Claude subscription (no API key). One run at a time; its progress is streamed to
 the dashboard and saved to runs/<date>/agent_<time>.jsonl.
 
-Claude may only run the `jobengine agent …` commands, read files and use Claude in Chrome (see ALLOWED_TOOLS)."""
+Claude may only run the `jobengine agent …` commands, read files and use Claude in Chrome (see ALLOWED_TOOLS).
+It writes no files: jobs read in Chrome go to JobEngine through `agent stage` (JSON on stdin)."""
 
 from __future__ import annotations
 
@@ -26,7 +27,6 @@ PY = ".venv/Scripts/python.exe -m jobengine.cli agent"
 ALLOWED_TOOLS = [
     f"Bash({PY}:*)",
     "Read",
-    "Write(data/inbox/**)",
     "mcp__claude-in-chrome",
 ]
 
@@ -52,18 +52,74 @@ def apply_prompt(jobs: list[dict]) -> str:
         "Read .claude/skills/apply-queue/SKILL.md and follow it exactly, one job at a time, in this order. "
         "Apply to no other job. Work in a NEW Chrome window of your own (tabs_context_mcp with createIfEmpty: true). "
         "The owner wants any form that needs them (CAPTCHA, sign-in, a question) kept OPEN in that window: never "
-        f"close it; wait up to {load_config().targeting.agent.hold_minutes} minutes for them to finish, as the "
-        "skill describes.")
+        "close it, and do not wait for them — record it with --hold and end the run, as the skill describes. "
+        "Keep it cheap: no screenshots unless needed, answer from the brief first.")
 
 
 def scan_prompt() -> str:
     return ("The owner clicked 'Scan job boards in Chrome' in the JobEngine dashboard. Read "
-            ".claude/skills/scan-boards/SKILL.md and follow it exactly. Only read job listings; apply to nothing.")
+            ".claude/skills/scan-boards/SKILL.md and follow it exactly: one script per result page, no screenshots, "
+            "never open naukri.com. Only read job listings; apply to nothing.")
 
 
-def command(claude: str, prompt: str) -> list[str]:
-    return [claude, "-p", prompt, "--chrome", "--output-format", "stream-json", "--verbose",
+def command(claude: str, prompt: str, *, per_job: bool = False) -> list[str]:
+    a = load_config().targeting.agent
+    turns = a.max_turns_per_job if per_job else 45          # scans: ~3 steps per result page
+    limits = ["--model", a.apply_model, "--max-turns", str(turns)]
+    return [claude, "-p", prompt, "--chrome", "--output-format", "stream-json", "--verbose", *limits,
             "--allowedTools", *ALLOWED_TOOLS]
+
+
+# One short Claude run per job: a long run re-reads its whole history on every step, which is what made
+# applying cost ~2 M tokens per job. Fresh runs keep each job's context small.
+_QUEUE: list[dict] = []
+
+
+def queue_apply(jobs: list[dict]) -> dict:
+    if not find_claude():
+        raise ValueError(INSTALL_HINT)
+    with _LOCK:
+        have = {j["id"] for j in _QUEUE}
+        _QUEUE.extend(j for j in jobs if j["id"] not in have)
+        STATE.queue = [j["id"] for j in _QUEUE]
+        busy = _PROC.get("queue_thread") is not None and _PROC["queue_thread"].is_alive()
+        if not busy:
+            t = threading.Thread(target=_run_queue, daemon=True)
+            _PROC["queue_thread"] = t
+            t.start()
+    return {"ok": True, "queued": [j["id"] for j in jobs]}
+
+
+def _run_queue() -> None:
+    import time
+
+    from .pipeline import run_dir
+
+    claude = find_claude()
+    STATE.running, STATE.stop = True, False
+    try:
+        while True:
+            with _LOCK:
+                if STATE.stop or not _QUEUE:
+                    break
+                job = _QUEUE.pop(0)
+                STATE.queue = [j["id"] for j in _QUEUE]
+            while running():                       # a board scan may still be running
+                time.sleep(2)
+            STATE.current = {"step": f"Claude in Chrome: {job['company']} — {job['title']}", "kind": "apply"}
+            STATE.say(f"Claude started on job {job['id']} ({job['company']})")
+            log_path = run_dir() / f"agent_apply_{job['id']}_{dt.datetime.now():%H%M%S}.jsonl"
+            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            p = subprocess.Popen(command(claude, apply_prompt([job]), per_job=True), cwd=ROOT,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 creationflags=flags)
+            _PROC.update(p=p, kind="apply")
+            _pump(p, log_path, reset=False)
+    finally:
+        with _LOCK:
+            _QUEUE.clear()
+        STATE.running, STATE.current, STATE.queue = False, {}, []
+        STATE.say("Claude queue finished")
 
 
 def running() -> bool:
@@ -95,13 +151,16 @@ def start(kind: str, prompt: str, job_ids: list[int] | None = None) -> dict:
 
 
 def stop() -> None:
+    STATE.stop = True
+    with _LOCK:
+        _QUEUE.clear()
     p = _PROC["p"]
     if p is not None and p.poll() is None:
         STATE.say("stopping Claude")
         p.terminate()
 
 
-def _pump(p: subprocess.Popen, log_path: Path) -> None:
+def _pump(p: subprocess.Popen, log_path: Path, reset: bool = True) -> None:
     try:
         with log_path.open("w", encoding="utf-8") as log:
             for raw in iter(p.stdout.readline, b""):
@@ -118,9 +177,10 @@ def _pump(p: subprocess.Popen, log_path: Path) -> None:
     except Exception as e:  # noqa: BLE001
         STATE.say(f"runner error: {e}")
     finally:
-        STATE.running = False
-        STATE.current = {}
-        STATE.queue = []
+        if reset:
+            STATE.running = False
+            STATE.current = {}
+            STATE.queue = []
 
 
 def describe(line: str) -> list[str]:

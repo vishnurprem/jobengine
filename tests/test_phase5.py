@@ -266,7 +266,7 @@ def test_runner_command_limits_tools():
     cmd = agent_runner.command("claude.exe", "hi")
     assert cmd[:3] == ["claude.exe", "-p", "hi"] and "--chrome" in cmd
     allowed = cmd[cmd.index("--allowedTools") + 1:]
-    assert all(t.startswith(("Bash(.venv/Scripts/python.exe -m jobengine.cli agent", "Read", "Write(data/inbox",
+    assert all(t.startswith(("Bash(.venv/Scripts/python.exe -m jobengine.cli agent", "Read",
                              "mcp__claude-in-chrome")) for t in allowed)
     assert "--dangerously-skip-permissions" not in cmd
 
@@ -286,8 +286,14 @@ def test_apply_without_claude_installed_explains(db, monkeypatch):
 
     monkeypatch.setattr(web, "ENGINE", db)
     monkeypatch.setattr(agent_runner, "find_claude", lambda: None)
-    with pytest.raises(ValueError, match="install"):
-        web.act_apply([1])
+    with Session(db) as s:                       # a job only Claude in Chrome can apply to (no ATS form)
+        j = s.exec(select(Job)).first()
+        j.apply_url = j.source_url = "https://www.linkedin.com/jobs/view/5"
+        j.external_id, j.site = "li:5", "linkedin"
+        s.add(j)
+        s.commit()
+    r = web.act_apply([1])
+    assert r["queued"] == [] and "install" in r["skipped"][0][1]
     with Session(db) as s:
         assert s.exec(select(Application)).one().status == Status.scored     # nothing approved
 
@@ -379,3 +385,35 @@ def test_runner_flags_needs_you_and_asks_for_new_window():
     assert agent_runner.describe(json.dumps(ev))[0].startswith("⚠ NEEDS YOU: job #7")
     p = agent_runner.apply_prompt([{"id": 7, "company": "A", "title": "B", "route": "greenhouse form"}])
     assert "createIfEmpty: true" in p and "never close" in p
+
+
+def test_stage_collects_jobs_without_file_writes(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import jobengine.config as config
+    from jobengine.cli import app
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    job = {"site": "naukri", "url": "https://www.naukri.com/job-listings-x-1", "title": "Lead Designer",
+           "company": "Kapiva", "description": "Design. " * 50}
+    r = CliRunner().invoke(app, ["agent", "stage"], input=json.dumps(job))
+    assert r.exit_code == 0 and json.loads(r.stdout)["staged"] == 1
+    r = CliRunner().invoke(app, ["agent", "stage"], input=json.dumps([job, {**job, "url": job["url"] + "2"}]))
+    assert json.loads(r.stdout) | {"file": ""} == {"staged": 1, "duplicates_skipped": 1, "inbox_total": 2, "file": ""}
+    staged = json.loads(next(tmp_path.glob("inbox/chrome_*.json")).read_text(encoding="utf-8"))
+    assert [s["url"] for s in staged] == [job["url"], job["url"] + "2"]
+
+
+def test_stage_with_options(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import jobengine.config as config
+    from jobengine.cli import app
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    r = CliRunner().invoke(app, ["agent", "stage", "--site", "linkedin", "--url", "https://www.linkedin.com/jobs/view/7",
+                                 "--title", "Lead Product Designer", "--company", "noon", "--easy-apply", "yes",
+                                 "--description", "Lead design. " * 40])
+    assert r.exit_code == 0 and json.loads(r.stdout)["staged"] == 1
+    staged = json.loads(next(tmp_path.glob("inbox/chrome_*.json")).read_text(encoding="utf-8"))
+    assert staged[0]["easy_apply"] is True and staged[0]["company"] == "noon"

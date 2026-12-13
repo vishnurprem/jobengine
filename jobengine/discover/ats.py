@@ -143,9 +143,58 @@ def smartrecruiters_details(http: PoliteClient, job: RawJob) -> RawJob:
     return job
 
 
+WORKDAY_SEARCHES = ("design",)          # one broad search; title_relevance keeps only design roles
+_WD_LAST = [0.0]
+
+
+def _wd_wait() -> None:
+    """Workday rate-limits across all its customer sites together, so space every Workday request out."""
+    import random
+    import time
+
+    gap = random.uniform(6, 10) - (time.monotonic() - _WD_LAST[0])
+    if gap > 0:
+        time.sleep(gap)
+    _WD_LAST[0] = time.monotonic()
+
+
+def workday(http: PoliteClient, c: Company) -> list[RawJob]:
+    """Workday career sites (big employers: Walmart, Adobe, NVIDIA, Mastercard, Target…). Uses the public JSON
+    endpoint behind each employer's own careers page. companies.yaml: ats workday, slug = tenant,
+    host = <tenant>.wdN.myworkdayjobs.com, site = career-site name from the careers URL."""
+    from ..text import title_relevance
+
+    if not (c.host and c.site):
+        raise ValueError("workday companies need host and site in companies.yaml")
+    base = f"https://{c.host}/wday/cxs/{c.slug}/{c.site}"
+    out, seen = [], set()
+    for q in WORKDAY_SEARCHES:
+        _wd_wait()
+        r = http.request("POST", f"{base}/jobs",
+                         json={"appliedFacets": {}, "limit": 20, "offset": 0, "searchText": q})
+        r.raise_for_status()
+        for p in r.json().get("jobPostings") or []:
+            path, title = p.get("externalPath"), p.get("title") or ""
+            if not path or path in seen or not title_relevance(title, [])[0]:
+                continue
+            seen.add(path)
+            _wd_wait()
+            info = (http.get_json(f"{base}{path}") or {}).get("jobPostingInfo") or {}
+            url = info.get("externalUrl") or f"https://{c.host}/{c.site}{path}"
+            out.append(RawJob(
+                site="workday", source_url=url, apply_url=url,
+                external_id=f"wd:{c.slug}:{info.get('jobReqId') or path}", company=c.name, title=title,
+                location=info.get("location") or p.get("locationsText"),
+                description=html_to_text(info.get("jobDescription")),
+                posted_at=_ts(info.get("startDate")),
+                extra={"via_company_board": f"workday:{c.slug}"},
+            ))
+    return out
+
+
 FETCHERS: dict[str, Callable[[PoliteClient, Company], list[RawJob]]] = {
     "greenhouse": greenhouse, "lever": lever, "ashby": ashby,
-    "workable": workable, "smartrecruiters": smartrecruiters,
+    "workable": workable, "smartrecruiters": smartrecruiters, "workday": workday,
 }
 
 PROBE_URLS = {

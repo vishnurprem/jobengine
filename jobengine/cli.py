@@ -727,22 +727,76 @@ def agent_known(urls: list[str]) -> None:
         _out({"known": known_urls(s, urls)})
 
 
+def _inbox():
+    import datetime as dt
+
+    from .config import DATA_DIR
+
+    d = DATA_DIR / "inbox"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"chrome_{dt.date.today():%Y%m%d}.json"
+
+
+@agent_app.command("stage")
+def agent_stage(url: str = typer.Option(None, "--url"), title: str = typer.Option(None, "--title"),
+                company: str = typer.Option(None, "--company"), site: str = typer.Option(None, "--site",
+                                                                                     help="linkedin|indeed|naukri"),
+                location: str = typer.Option(None, "--location"), posted: str = typer.Option(None, "--posted"),
+                salary: str = typer.Option(None, "--salary"),
+                easy_apply: str = typer.Option(None, "--easy-apply", help="yes | no"),
+                employer_url: str = typer.Option(None, "--employer-url"),
+                description: str = typer.Option(None, "--description", help="full job description text")) -> None:
+    """Add one job read in Chrome to today's inbox. Give it with options (preferred):
+    agent stage --site naukri --url URL --title T --company C --location L --description TEXT
+    (or pipe JSON on stdin)."""
+    import json
+    import sys
+
+    if url:
+        ea = {"yes": True, "true": True, "no": False, "false": False}.get((easy_apply or "").lower())
+        items = [{"site": site, "url": url, "title": title, "company": company, "location": location,
+                  "posted": posted, "salary": salary, "easy_apply": ea, "employer_url": employer_url,
+                  "description": description}]
+    else:
+        sys.stdin.reconfigure(encoding="utf-8")
+        data = json.loads(sys.stdin.read())
+        items = data if isinstance(data, list) else [data]
+    path = _inbox()
+    have = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    urls = {h.get("url") for h in have}
+    new = [i for i in items if i.get("url") not in urls]
+    path.write_text(json.dumps(have + new, ensure_ascii=False, indent=1), encoding="utf-8")
+    _out({"staged": len(new), "duplicates_skipped": len(items) - len(new), "inbox_total": len(have) + len(new),
+          "file": str(path)})
+
+
 @agent_app.command("ingest")
-def agent_ingest(file: str) -> None:
+def agent_ingest(file: str = typer.Argument(None, help="Default: today's inbox from `agent stage`")) -> None:
     """Add jobs read from LinkedIn / Indeed / Naukri in Chrome (JSON list), then score them."""
     import json
     from pathlib import Path
 
     from .agent import ingest
 
-    items = json.loads(Path(file).read_text(encoding="utf-8"))
+    items = json.loads(Path(file or _inbox()).read_text(encoding="utf-8"))
     with _session() as s:
         _out(ingest(s, load_config(), items if isinstance(items, list) else items.get("jobs", [])))
 
 
+@agent_app.command("cards")
+def agent_cards(cards: str = typer.Option(..., "--cards",
+                                          help="one card per line: url ;; title ;; card text (lines joined by ' | ')")
+                ) -> None:
+    """Save every job card read from one search page in a single step (they land in 'Saved from lists')."""
+    from .clip import save_cards
+
+    with _session() as s:
+        _out(save_cards(s, load_config(), cards))
+
+
 @agent_app.command("searches")
 def agent_searches() -> None:
-    """The LinkedIn / Indeed / Naukri searches to read in Chrome (config/targeting.yaml → boards)."""
+    """The LinkedIn / Indeed / Naukri searches to read in Chrome (config/targeting.yaml, boards)."""
     b = load_config().targeting.boards
     _out({"searches": [{"site": c.site, "url": str(c.url)} for c in b.chrome_searches],
           "pages_per_search": b.chrome_pages_per_search, "max_new_jobs": b.chrome_max_new_jobs_per_run})

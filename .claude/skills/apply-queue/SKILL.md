@@ -16,6 +16,16 @@ JobEngine command (run from the project root, Bash):
 If the Chrome tools are deferred, load them in ONE ToolSearch call first:
 `select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__tabs_close_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__computer,mcp__claude-in-chrome__read_page,mcp__claude-in-chrome__find,mcp__claude-in-chrome__form_input,mcp__claude-in-chrome__get_page_text,mcp__claude-in-chrome__file_upload`
 
+## Token budget (the owner's rule: keep this cheap)
+
+You are given **one job** per run and a hard limit on steps. Every step re-reads everything so far, so:
+- No screenshots unless a text tool cannot show what you need. Read forms with `find` / `read_page`
+  (`filter: "interactive"`), never `get_page_text` on a whole job page more than once.
+- Fill fields with `form_input`; group several actions in one `browser_batch` when you can.
+- Answer from the brief (`profile`, `standard_answers`, `learned_answers`) first. Call `agent answer` / `agent learn`
+  only for questions the brief does not cover — never for name, email, phone, links, CV upload.
+- Do not explore: go straight to the form, fill, submit, record the result, stop.
+
 ## Your own Chrome window
 
 Start with `tabs_context_mcp` **with `createIfEmpty: true`**: it opens a new Chrome window with your own tab group.
@@ -64,20 +74,11 @@ may close are those of jobs that ended as applied, skipped or failed.
    Something broke before Submit (page error, upload refused) → hold it like step 4 with
    `--status needs_input --hold --note "<what>"`.
 
-## After the last job: wait for the owner on held forms
+## When a form needs the owner: leave it open and finish
 
-If the held list is empty, finish. Otherwise wait, for at most the hold time given in the prompt (default 20 min),
-cycling through the held jobs:
+Do **not** wait or poll (waiting re-reads this whole run every cycle and wastes the owner's tokens). After
+recording `needs_input --hold` or `needs_human --hold`, leave that tab **open** and end the run. The owner finishes
+it in that window and clicks "I finished it — mark applied" in the dashboard, or answers the question there and
+clicks Apply again.
 
-1. `agent wait <id> --seconds 30` → JSON.
-   - `stop_waiting: true` → the owner dealt with it in the dashboard; drop it from the list, leave its tab alone.
-   - `answered_now` → the owner answered those questions in the dashboard: fill them into the form now.
-2. Look at the tab (`get_page_text`, or a screenshot):
-   - A confirmation page → the owner submitted it: `agent result <id> --status applied --note "<confirmation>"`.
-     Drop it from the list (you may close that tab now).
-   - The CAPTCHA / sign-in is gone and every required field is filled → submit it yourself (step 5).
-   - Still blocked → keep it in the list.
-3. Repeat until the list is empty or the hold time is over. When time is up, leave the remaining tabs **open**
-   (their status already says they need the owner) and finish.
-
-At the end, print one line per job: id, company, result (and which ones are still open in your window).
+At the end, print one line: id, company, result (and whether its tab is still open for the owner).

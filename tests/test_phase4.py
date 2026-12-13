@@ -103,19 +103,27 @@ def test_daily_cap_blocks_before_browser(db):
         assert worker.apply_one(s, CFG, ctx=None, job_id=1) == "capped"
 
 
-def test_dashboard_apply_approves_as_owner_and_starts_claude(db, monkeypatch):
+def test_dashboard_apply_approves_as_owner_and_routes_by_form(db, monkeypatch):
+    """Greenhouse form → filled by code (no Claude in Chrome); a LinkedIn-only job → one Claude run."""
     from jobengine import agent_runner
 
-    started = []
+    by_code, by_claude = [], []
     monkeypatch.setattr(web, "ENGINE", db)
     monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude.exe")
-    monkeypatch.setattr(agent_runner, "start", lambda kind, prompt, ids=None: started.append((kind, prompt, ids)))
-    r = web.act_apply([1])
-    assert r["queued"] == [1] and started[0][0] == "apply" and started[0][2] == [1]
-    assert "job 1: Acme" in started[0][1] and "SUBMIT" in started[0][1]
+    monkeypatch.setattr(worker, "enqueue", lambda ids, **kw: by_code.extend(ids))
+    monkeypatch.setattr(agent_runner, "queue_apply", lambda jobs: by_claude.extend(jobs))
     with Session(db) as s:
-        app = s.exec(select(Application)).one()
-        assert app.status == Status.approved and app.approved_at
+        j = _job(site="linkedin", source_url="https://www.linkedin.com/jobs/view/7",
+                 apply_url="https://www.linkedin.com/jobs/view/7", external_id="li:7")
+        s.add(j)
+        s.commit()
+        s.add(Application(job_id=j.id, status=Status.scored))
+        s.commit()
+    r = web.act_apply([1, 2])
+    assert r["queued"] == [1, 2] and by_code == [1] and [j["id"] for j in by_claude] == [2]
+    with Session(db) as s:
+        for app in s.exec(select(Application)).all():
+            assert app.status == Status.approved and app.approved_at
         assert any("approved in dashboard" in e.detail for e in s.exec(select(EventLog)).all())
 
 
@@ -188,6 +196,20 @@ def test_post_rejects_foreign_origin_and_host(server):
     assert _post(server, "/api/reject", {"ids": [1]}, {**h, "Origin": "https://evil.example"})[0] == 403
     assert _post(server, "/api/reject", {"ids": [1]}, {**h, "Host": "evil.example"})[0] == 403
     assert _post(server, "/api/reject", {"ids": [1]}, h)[0] == 200
+
+
+def test_private_tailscale_address(server, monkeypatch):
+    h = {"X-JobEngine-Token": web.TOKEN, "Host": "my-pc.tail1234.ts.net"}
+    # not through `tailscale serve` (no Tailscale identity header): refused
+    assert _post(server, "/api/reject", {"ids": [1]}, h)[0] == 403
+    who = {**h, "Tailscale-User-Login": "owner@example.com"}
+    assert _post(server, "/api/reject", {"ids": [1]}, who)[0] == 200
+    assert _post(server, "/api/reject", {"ids": [1]}, {**who, "Origin": "https://my-pc.tail1234.ts.net"})[0] == 200
+    assert _post(server, "/api/reject", {"ids": [1]}, {**who, "Origin": "https://evil.example"})[0] == 403
+    # other look-alike hosts stay blocked
+    assert _post(server, "/api/reject", {"ids": [1]}, {**who, "Host": "evil.example"})[0] == 403
+    monkeypatch.setenv("JOBENGINE_TAILSCALE_USERS", "someone-else@example.com")
+    assert _post(server, "/api/reject", {"ids": [1]}, who)[0] == 403
 
 
 def test_files_cannot_escape_runs(server):
