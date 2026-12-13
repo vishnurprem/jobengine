@@ -635,5 +635,108 @@ def run_daily() -> None:
     _locked(5, "run-daily")
 
 
+# ---- Claude in Chrome agent (see jobengine/agent.py and .claude/skills/) ----
+agent_app = typer.Typer(help="Commands Claude Code calls while applying in Chrome. Output is JSON.",
+                        no_args_is_help=True)
+app.add_typer(agent_app, name="agent")
+
+
+def _out(obj) -> None:
+    import json
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(obj, ensure_ascii=False, indent=1, default=str))
+
+
+def _opts(options: str | None) -> list[str]:
+    return [o.strip() for o in (options or "").split("|") if o.strip()]
+
+
+@agent_app.command("brief")
+def agent_brief(job_id: int, no_wait: bool = typer.Option(False, "--no-wait")) -> None:
+    """Everything Claude needs to apply to one approved job."""
+    _locked(4, "agent brief")
+    from .agent import brief
+
+    with _session() as s:
+        _out(brief(s, load_config(), job_id, wait=not no_wait))
+
+
+@agent_app.command("answer")
+def agent_answer(job_id: int, question: str = typer.Option(..., "--question"),
+                 options: str = typer.Option(None, "--options", help="Choices separated by |"),
+                 type_: str = typer.Option("text", "--type",
+                                           help="text | textarea | select | radio | checkbox | file")):
+    """Answer one form question from your profile, form_answers.yaml and the learned question bank."""
+    from pathlib import Path
+
+    from .answers import lookup
+    from .db import Job
+
+    with _session() as s:
+        job = s.get(Job, job_id)
+        app_ = s.exec(select(Application).where(Application.job_id == job_id)).first()
+        out_dir = Path(app_.resume_path).parent if app_ and app_.resume_path else None
+        _out(lookup(s, load_config(), job, question, options=_opts(options), ftype=type_, out_dir=out_dir))
+
+
+@agent_app.command("learn")
+def agent_learn(job_id: int, question: str = typer.Option(..., "--question"),
+                answer: str = typer.Option("", "--answer"), options: str = typer.Option(None, "--options")):
+    """Save a question JobEngine had no answer for, with your best truthful answer."""
+    from .answers import learn
+    from .db import Job
+
+    with _session() as s:
+        _out(learn(s, s.get(Job, job_id), question, answer or None, options=_opts(options)))
+
+
+@agent_app.command("result")
+def agent_result(job_id: int,
+                 status: str = typer.Option(..., "--status",
+                                            help="applied | needs_input | needs_human | failed | skipped"),
+                 note: str = typer.Option("", "--note", help="confirmation text or what went wrong"),
+                 questions: str = typer.Option(None, "--questions", help="Unanswered questions separated by ||"),
+                 via: str = typer.Option(None, "--via", help="e.g. linkedin when applied with Easy Apply")):
+    """Record how the application ended."""
+    _locked(4, "agent result")
+    from .agent import record_result
+
+    qs = [q.strip() for q in (questions or "").split("||") if q.strip()]
+    with _session() as s:
+        _out(record_result(s, load_config(), job_id, status, note=note, questions=qs, via=via))
+
+
+@agent_app.command("known")
+def agent_known(urls: list[str]) -> None:
+    """Which of these job URLs are already in JobEngine (skip opening them)."""
+    from .agent import known_urls
+
+    with _session() as s:
+        _out({"known": known_urls(s, urls)})
+
+
+@agent_app.command("ingest")
+def agent_ingest(file: str) -> None:
+    """Add jobs read from LinkedIn / Indeed / Naukri in Chrome (JSON list), then score them."""
+    import json
+    from pathlib import Path
+
+    from .agent import ingest
+
+    items = json.loads(Path(file).read_text(encoding="utf-8"))
+    with _session() as s:
+        _out(ingest(s, load_config(), items if isinstance(items, list) else items.get("jobs", [])))
+
+
+@agent_app.command("searches")
+def agent_searches() -> None:
+    """The LinkedIn / Indeed / Naukri searches to read in Chrome (config/targeting.yaml → boards)."""
+    b = load_config().targeting.boards
+    _out({"searches": [{"site": c.site, "url": str(c.url)} for c in b.chrome_searches],
+          "pages_per_search": b.chrome_pages_per_search, "max_new_jobs": b.chrome_max_new_jobs_per_run})
+
+
 if __name__ == "__main__":
     app()

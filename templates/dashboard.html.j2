@@ -143,7 +143,8 @@ button.btn:disabled{opacity:.5;cursor:default}
     <span class="meta">Updated {{ d.generated }}{% if d.last_run.date %} · last run {{ d.last_run.date }}{% endif %}</span>
     <span class="meta" id="scorer"></span>
     {% if live %}<span class="hbtns"><span class="meta" id="discmsg"></span>
-      <button class="btn" id="discover">Find new jobs</button></span>{% endif %}
+      <button class="btn" id="discover" title="Company boards, Himalayas, UX Jobs and LinkedIn's public listings">Find new jobs</button>
+      <button class="btn" id="scan" title="Claude reads your LinkedIn, Indeed and Naukri searches in your signed-in Chrome">Scan job boards in Chrome</button></span>{% endif %}
   </header>
   {% if live %}
   <section class="worker" id="worker"></section>
@@ -154,14 +155,15 @@ button.btn:disabled{opacity:.5;cursor:default}
     <div class="fgrid">
       <label style="grid-column:1/3">Job link<input id="a-url" placeholder="https://www.linkedin.com/jobs/view/… or an employer careers link"></label>
       <label>Company<input id="a-co"></label><label>Job title<input id="a-ti"></label>
-      <label style="grid-column:1/-1">Job description (needed for LinkedIn, Naukri, Indeed and other sign-in sites — copy the whole description from the page)
+      <label style="grid-column:1/-1">Job description (needed for Naukri, Indeed and other sign-in sites — copy the whole description from the page; LinkedIn links are read automatically)
         <textarea id="a-tx" rows="6" style="font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px"></textarea></label>
       <label>Location<input id="a-lo" placeholder="e.g. Bengaluru, India · Remote"></label>
       <label style="justify-content:flex-end"><span><button class="btn primary" id="a-go">Add job</button></span></label>
-      <p class="meta" style="grid-column:1/-1;margin:0">JobEngine never logs in to or scrapes LinkedIn, Naukri or Indeed (account-restriction risk).
-        You find the job there; JobEngine scores it and tailors your resume. To have it applied automatically, paste the employer's own
-        application link on the job card (LinkedIn's “Apply on company website”); Easy Apply / Naukri apply stay with you — then click “I applied myself”.</p>
+      <p class="meta" style="grid-column:1/-1;margin:0">A LinkedIn job link is read from LinkedIn's public page. Indeed and Naukri pages need
+        the description pasted here (or use “Scan job boards in Chrome”). Every added job can be applied to with Claude.</p>
     </div></details>
+  <details class="panel filters" id="qbank"><summary>Questions from application forms <span class="meta" id="qsum"></span></summary>
+    <div id="qlist" style="padding:0 14px 14px"></div></details>
   {% else %}
   <div class="banner">This is a read-only snapshot. For Apply buttons, filters and live status, double-click <b>JobEngine.cmd</b> in the project folder (or run <span class="mono">jobengine serve</span>) — it opens http://127.0.0.1:8765</div>
   {% endif %}
@@ -333,15 +335,15 @@ function appBox(j){
   if (!LIVE && !a.resume && !APPLIED.includes(j.status)) return '';
   const can = LIVE && APPLYABLE.includes(j.status) && j.list !== 'filtered' && j.list !== 'duplicate';
   const acts = !LIVE ? '' : `<div class="acts">
-      ${can && j.form.ats ? `<button class="btn primary" data-act="apply" data-id="${j.id}">${j.status === 'approved' ? 'Apply now (approved)' : 'Approve & apply'}</button>
-        <button class="btn" data-act="test" data-id="${j.id}" title="Fill the form in a visible window without submitting">Test fill</button>` : ''}
+      ${can && j.form.ats ? `<button class="btn primary" data-act="apply" data-id="${j.id}" title="Claude applies in your Chrome via ${esc(j.form.ats)}">Apply with Claude</button>` : ''}
+      ${can && j.form.test ? `<button class="btn" data-act="test" data-id="${j.id}" title="Fill the form in a separate test window without submitting">Test fill</button>` : ''}
       ${!a.resume && j.score !== null ? `<button class="btn" data-act="tailor" data-id="${j.id}">Tailor resume</button>` : ''}
       ${a.resume && !a.cover ? `<button class="btn" data-act="claude" data-id="${j.id}" title="Adds it to Claude Code's queue">Ask Claude for a cover letter</button>` : ''}
       ${!APPLIED.includes(j.status) && j.status !== 'rejected' ? `<button class="btn danger" data-act="reject" data-id="${j.id}">Not interested</button>` : ''}
     </div>
-    ${!j.form.ats && can ? `<p class="meta" style="margin:0 0 6px">${esc(j.form.url)}. To apply automatically, paste the employer's own application link
-      (e.g. LinkedIn's “Apply on company website”: Greenhouse, Lever, Ashby, Rippling, Workable). Otherwise apply there yourself and use “I applied myself”.</p>
-      <div class="acts"><input id="fu-${j.id}" placeholder="https://… employer application link">
+    ${can ? `<p class="meta" style="margin:0 0 6px">${j.form.ats ? 'Claude will apply via ' + esc(j.form.ats) + '. To use a different application page, paste it here.'
+      : esc(j.form.url) + '.'}</p>
+      <div class="acts"><input id="fu-${j.id}" placeholder="https://… employer application link (optional)">
       <button class="btn" data-act="formurl" data-id="${j.id}">Save link</button>
       <a class="btn" href="${esc(j.source_url)}" target="_blank" rel="noopener">Open on ${esc(j.site)}</a></div>` : ''}
     <div class="acts"><select id="ms-${j.id}" aria-label="Update status">
@@ -414,8 +416,28 @@ async function post(path, body){
 }
 async function refresh(){
   const r = await fetch('/api/data', {cache:'no-store'}); D = await r.json();
-  renderTop(); render(); renderFilters(false);
+  renderTop(); render(); renderFilters(false); renderQuestions();
 }
+// Question bank: every form question Claude met. Pending = waiting for your answer once; then reused automatically.
+function renderQuestions(){
+  if (!LIVE) return;
+  const qs = D.questions || [], pend = qs.filter(q => q.status === 'pending');
+  $('#qsum').innerHTML = `· ${qs.length} learned` + (pend.length ? ` · <b style="color:var(--warn)">${pend.length} waiting for your answer</b>` : '');
+  if (pend.length) $('#qbank').open = $('#qbank').open || !renderQuestions.seen;
+  renderQuestions.seen = true;
+  const KIND = {fact:'from profile', sensitive:'needs your OK once', essay:'written per job'};
+  const row = q => `<tr><td>${esc(q.question)}${q.options.length ? `<div class="mono">options: ${esc(q.options.join(' · '))}</div>` : ''}
+      <div class="mono">${esc(KIND[q.kind] || q.kind)} · used ${q.used}× · ${esc(q.updated)}${q.job_id ? ' · job #' + q.job_id : ''}</div></td>
+    <td style="width:42%">${q.kind === 'essay' ? `<span class="meta">${esc(q.answer || '')}</span>` :
+      `<div class="acts" style="margin:0"><input id="qa-${q.id}" value="${esc(q.answer || '')}" placeholder="${q.status === 'pending' ? 'Your answer' : ''}">
+      <button class="btn ${q.status === 'pending' ? 'primary' : ''}" data-q="${q.id}" data-op="save">${q.status === 'pending' ? 'Confirm' : 'Update'}</button>`}
+      <button class="btn danger" data-q="${q.id}" data-op="forget" title="Forget">×</button>${q.kind === 'essay' ? '' : '</div>'}</td></tr>`;
+  $('#qlist').innerHTML = !qs.length ? '<p class="meta">No questions yet. Each new question Claude meets on a form is saved here; ' +
+      'answers from your profile are reused at once, sensitive ones (salary, visa, consent…) wait here for you once.</p>'
+    : `${pend.length ? '<p class="meta" style="margin:4px 0 8px">Claude suggested these answers; confirm or correct them. Jobs that stopped on them can then be applied again.</p>' : ''}
+       <table class="plan"><tbody>${[...pend, ...qs.filter(q => q.status !== 'pending')].map(row).join('')}</tbody></table>`;
+}
+renderQuestions();
 const byId = id => D.jobs.find(j => j.id === id);
 const names = ids => ids.map(id => { const j = byId(id); return j ? `• ${j.company} — ${j.title}` : '#' + id; }).join('\n');
 
@@ -423,8 +445,9 @@ async function doApply(ids, dry){
   if (!ids.length) return;
   const msg = dry
     ? `Test fill ${ids.length} job(s)? A browser window opens and fills each form. Nothing is submitted.\n\n${names(ids)}`
-    : `Approve and apply to ${ids.length} job(s)?\n\n${names(ids)}\n\nJobEngine fills each form from your profile and SUBMITS it in a visible browser window, ` +
-      `max ${D.cap} per platform per day with 2–5 min between them. It stops (and shows you) on CAPTCHAs and on any required question it can't answer.`;
+    : `Apply to ${ids.length} job(s) with Claude?\n\n${names(ids)}\n\nClaude opens each one in your Chrome, fills the form from your profile and ` +
+      `learned answers, uploads your tailored resume and SUBMITS it — max ${D.cap} per site per day. New sensitive questions ` +
+      `(salary, visa, consent…) and CAPTCHAs/sign-ins are left for you and shown here.`;
   if (!confirm(msg)) return;
   try { const r = await post('/api/apply', {ids, dry_run: !!dry});
     toast(`${r.queued.length} queued` + (r.skipped.length ? ` · skipped: ${r.skipped.map(s => '#' + s[0] + ' ' + s[1]).join('; ')}` : ''));
@@ -455,7 +478,7 @@ function renderBulk(){
   const el = $('#bulk'); if (!LIVE) return;
   el.classList.toggle('on', selected.size > 0);
   el.innerHTML = `<span>${selected.size} selected</span>
-    <button class="btn primary" id="b-apply">Approve & apply</button><button class="btn" id="b-test">Test fill</button>
+    <button class="btn primary" id="b-apply">Apply with Claude</button><button class="btn" id="b-test">Test fill</button>
     <button class="btn" id="b-tailor">Tailor</button><button class="btn" id="b-reject">Not interested</button>
     <button class="btn" id="b-clear">Clear</button>`;
   const ids = () => [...selected];
@@ -505,19 +528,25 @@ async function poll(){
   if (!LIVE || polling) return; polling = true;
   try {
     for (;;) {
-      const w = await (await fetch('/api/worker', {cache:'no-store'})).json();
-      const el = $('#worker'), busy = w.running || w.discover.discover;
+      const w0 = await (await fetch('/api/worker', {cache:'no-store'})).json();
+      const ag = w0.agent || {running:false, log:[], queue:[], current:{}};
+      const useAgent = ag.running || (!w0.running && ag.log.length > 0);
+      const w = useAgent ? {...ag, discover: w0.discover} : w0;
+      const el = $('#worker'), busy = w.running || w0.discover.discover;
       el.classList.toggle('on', busy || w.log.length > 0);
       const c = w.current || {};
-      el.innerHTML = `${busy ? '<span class="dot"></span>' : ''}<b>${w.running ? (c.dry_run ? 'Test-filling' : 'Applying') : 'Apply worker idle'}</b>
-        ${c.company ? ` · ${esc(c.company)} — ${esc(c.title)} · <span class="mono">${esc(c.step || '')}</span>` : ''}
-        ${w.queue.length ? ` · ${w.queue.length} more in queue` : ''}
-        ${w.running ? ' <button class="btn danger" id="w-stop" style="margin-left:8px">Stop after this one</button>' : ''}
-        <div class="log">${w.log.slice(0, 12).map(l => `${esc(l.ts)} ${l.job ? '#' + l.job + ' ' : ''}${esc(l.msg)}`).join('<br>')}</div>`;
-      const s = $('#w-stop'); if (s) s.onclick = () => post('/api/stop').then(() => toast('Stopping after the current job'));
-      $('#discmsg').textContent = w.discover.message || '';
-      $('#discover').disabled = w.discover.discover;
-      const sig = JSON.stringify(w.log[0] || '') + w.discover.message;
+      const title = useAgent ? (ag.running ? (c.kind === 'scan' ? 'Claude is reading job boards in Chrome' : 'Claude is applying in Chrome') : 'Claude finished')
+        : (w.running ? (c.dry_run ? 'Test-filling' : 'Applying') : 'Apply worker idle');
+      el.innerHTML = `${busy ? '<span class="dot"></span>' : ''}<b>${title}</b>
+        ${c.company ? ` · ${esc(c.company)} — ${esc(c.title)}` : ''}${c.step ? ` · <span class="mono">${esc(c.step)}</span>` : ''}
+        ${useAgent && w.queue.length ? ` · jobs ${w.queue.map(i => '#' + i).join(', ')}` : (!useAgent && w.queue.length ? ` · ${w.queue.length} more in queue` : '')}
+        ${w.running ? ` <button class="btn danger" id="w-stop" style="margin-left:8px">${useAgent ? 'Stop Claude' : 'Stop after this one'}</button>` : ''}
+        <div class="log">${w.log.slice(0, 14).map(l => `${esc(l.ts)} ${l.job ? '#' + l.job + ' ' : ''}${esc(l.msg)}`).join('<br>')}</div>`;
+      const s = $('#w-stop'); if (s) s.onclick = () => post('/api/stop').then(() => toast('Stopping'));
+      $('#discmsg').textContent = w0.discover.message || '';
+      $('#discover').disabled = w0.discover.discover;
+      $('#scan').disabled = ag.running;
+      const sig = JSON.stringify(w.log[0] || '') + w0.discover.message;
       if (sig !== lastLog){ lastLog = sig; await refresh(); }
       if (!busy) break;
       await new Promise(r => setTimeout(r, 3000));
@@ -538,6 +567,18 @@ if (LIVE){
     b.disabled = false; b.textContent = 'Add job';
   };
   $('#discover').onclick = async () => { try { await post('/api/discover'); toast('Finding new jobs… this takes a few minutes'); poll(); } catch (e) { toast('Error: ' + e.message); } };
+  $('#scan').onclick = async () => {
+    if (!confirm('Claude will open your saved LinkedIn, Indeed and Naukri searches in your Chrome (signed in as you), read the job listings at a human pace and add new ones here. It applies to nothing. Continue?')) return;
+    try { await post('/api/scan'); toast('Claude is reading your job boards in Chrome…'); poll(); } catch (e) { toast('Error: ' + e.message); } };
+  $('#qlist').addEventListener('click', async e => {
+    const b = e.target.closest('[data-q]'); if (!b) return;
+    const id = +b.dataset.q;
+    try {
+      if (b.dataset.op === 'save') await post('/api/answer', {id, answer: $('#qa-' + id).value});
+      if (b.dataset.op === 'forget') { if (!confirm('Forget this question and its answer?')) return; await post('/api/forget', {id}); }
+      toast('Saved'); await refresh();
+    } catch (err) { toast('Error: ' + err.message); }
+  });
   renderFilters(); poll();
 }
 render();

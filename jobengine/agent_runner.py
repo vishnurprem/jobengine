@@ -1,0 +1,147 @@
+"""Starts Claude Code (`claude -p --chrome`) from the dashboard, so selecting jobs and clicking Apply hands them to
+Claude in your Chrome. Uses your Claude subscription (no API key). One run at a time; its progress is streamed to
+the dashboard and saved to runs/<date>/agent_<time>.jsonl.
+
+Claude may only run the `jobengine agent …` commands, read files and use Claude in Chrome (see ALLOWED_TOOLS)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from .apply import WorkerState
+from .config import ROOT, load_config
+
+STATE = WorkerState()
+_LOCK = threading.Lock()
+_PROC: dict = {"p": None, "kind": None}
+
+PY = ".venv/Scripts/python.exe -m jobengine.cli agent"
+ALLOWED_TOOLS = [
+    f"Bash({PY}:*)",
+    "Read",
+    "Write(data/inbox/**)",
+    "mcp__claude-in-chrome",
+]
+
+
+def find_claude() -> str | None:
+    cfg_path = load_config().targeting.agent.claude_path
+    cands = [cfg_path, os.environ.get("JOBENGINE_CLAUDE"), shutil.which("claude"),
+             str(Path.home() / ".local" / "bin" / "claude.exe"),
+             str(Path(os.environ.get("APPDATA", "")) / "npm" / "claude.cmd")]
+    return next((c for c in cands if c and Path(c).exists()), None)
+
+
+INSTALL_HINT = ("Claude Code is not installed as a command. In PowerShell run:  "
+                "irm https://claude.ai/install.ps1 | iex  then run `claude` once to sign in, and restart JobEngine.")
+
+
+def apply_prompt(jobs: list[dict]) -> str:
+    lines = "\n".join(f"- job {j['id']}: {j['company']} — {j['title']} ({j['route']})" for j in jobs)
+    return (
+        "The owner selected these jobs in the JobEngine dashboard and clicked Apply. That click is their approval to "
+        "fill in and SUBMIT an application for each of them, in their own Chrome, using their profile:\n"
+        f"{lines}\n\n"
+        "Read .claude/skills/apply-queue/SKILL.md and follow it exactly, one job at a time, in this order. "
+        "Apply to no other job.")
+
+
+def scan_prompt() -> str:
+    return ("The owner clicked 'Scan job boards in Chrome' in the JobEngine dashboard. Read "
+            ".claude/skills/scan-boards/SKILL.md and follow it exactly. Only read job listings; apply to nothing.")
+
+
+def command(claude: str, prompt: str) -> list[str]:
+    return [claude, "-p", prompt, "--chrome", "--output-format", "stream-json", "--verbose",
+            "--allowedTools", *ALLOWED_TOOLS]
+
+
+def running() -> bool:
+    p = _PROC["p"]
+    return p is not None and p.poll() is None
+
+
+def start(kind: str, prompt: str, job_ids: list[int] | None = None) -> dict:
+    claude = find_claude()
+    if not claude:
+        raise ValueError(INSTALL_HINT)
+    with _LOCK:
+        if running():
+            raise ValueError(f"Claude is already {'applying' if _PROC['kind'] == 'apply' else 'scanning'}; "
+                             "wait for it to finish or stop it")
+        from .pipeline import run_dir
+
+        log_path = run_dir() / f"agent_{kind}_{dt.datetime.now():%H%M%S}.jsonl"
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        p = subprocess.Popen(command(claude, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, creationflags=flags)
+        _PROC.update(p=p, kind=kind)
+        STATE.running, STATE.stop = True, False
+        STATE.queue = list(job_ids or [])
+        STATE.current = {"step": "starting Claude in Chrome", "kind": kind}
+        STATE.say(f"Claude started ({kind}{': jobs ' + ', '.join(map(str, job_ids)) if job_ids else ''})")
+    threading.Thread(target=_pump, args=(p, log_path), daemon=True).start()
+    return {"ok": True, "log": str(log_path)}
+
+
+def stop() -> None:
+    p = _PROC["p"]
+    if p is not None and p.poll() is None:
+        STATE.say("stopping Claude")
+        p.terminate()
+
+
+def _pump(p: subprocess.Popen, log_path: Path) -> None:
+    try:
+        with log_path.open("w", encoding="utf-8") as log:
+            for raw in iter(p.stdout.readline, b""):
+                line = raw.decode("utf-8", "replace").strip()
+                if not line:
+                    continue
+                log.write(line + "\n")
+                log.flush()
+                for msg in describe(line):
+                    STATE.say(msg)
+                    STATE.current["step"] = msg[:120]
+        code = p.wait()
+        STATE.say("Claude finished" if code == 0 else f"Claude stopped (exit code {code})")
+    except Exception as e:  # noqa: BLE001
+        STATE.say(f"runner error: {e}")
+    finally:
+        STATE.running = False
+        STATE.current = {}
+        STATE.queue = []
+
+
+def describe(line: str) -> list[str]:
+    """Short human lines from one stream-json event."""
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        return [line[:200]]
+    out = []
+    if ev.get("type") == "assistant":
+        for c in ev.get("message", {}).get("content", []):
+            if c.get("type") == "text" and c.get("text", "").strip():
+                out.append(c["text"].strip().splitlines()[0][:200])
+            elif c.get("type") == "tool_use":
+                inp = c.get("input", {})
+                name = c.get("name", "").replace("mcp__claude-in-chrome__", "chrome: ")
+                if name == "Bash":
+                    cmd = inp.get("command", "").replace(PY, "jobengine agent")
+                    out.append(f"→ {cmd[:160]}")
+                elif "navigate" in name:
+                    out.append(f"→ open {inp.get('url', '')[:140]}")
+                elif name.startswith("chrome: ") and name not in ("chrome: computer", "chrome: read_page",
+                                                                   "chrome: get_page_text", "chrome: find"):
+                    out.append(f"→ {name}")
+    elif ev.get("type") == "result":
+        out.append(("done: " if not ev.get("is_error") else "ended with an error: ")
+                   + str(ev.get("result", ""))[:300])
+    return out

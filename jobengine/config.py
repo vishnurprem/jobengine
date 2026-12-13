@@ -164,6 +164,38 @@ class Site(_Strict):
         return self
 
 
+class PublicLinkedIn(_Strict):
+    """LinkedIn's public, signed-out job search (no account used). Slow on purpose: LinkedIn rate-limits."""
+    enabled: bool = True
+    keywords: list[str] = []
+    locations: list[str] = ["India"]          # "Worldwide" = remote jobs anywhere
+    posted_within_days: int = Field(7, ge=1, le=30)
+    max_new_jobs_per_run: int = Field(30, ge=1, le=60)
+    pause_s: tuple[float, float] = (12, 25)
+
+
+class ChromeSearch(_Strict):
+    site: Literal["linkedin", "indeed", "naukri"]
+    url: HttpUrl
+
+
+class Boards(_Strict):
+    """LinkedIn / Indeed / Naukri. Public pages are read signed-out; chrome_searches are read by Claude in your
+    own signed-in Chrome at human pace (owner's choice, 2026-12-13)."""
+    public_linkedin: PublicLinkedIn = PublicLinkedIn()
+    chrome_searches: list[ChromeSearch] = []
+    chrome_pages_per_search: int = Field(2, ge=1, le=3)
+    chrome_max_new_jobs_per_run: int = Field(25, ge=1, le=60)
+    # Applications submitted inside a board (Easy Apply, Naukri Apply, Indeed Apply) per 24 h.
+    apply_caps: dict[str, int] = {"linkedin": 10, "naukri": 10, "indeed": 10}
+
+
+class Agent(_Strict):
+    """Claude Code (your subscription) applies in your Chrome through Claude in Chrome."""
+    claude_path: str | None = None            # leave empty to find `claude` automatically
+    pause_between_applications_s: tuple[int, int] = (45, 90)
+
+
 class Targeting(_Strict):
     model: str = "claude-sonnet-5-5"
     scorer: Literal["rules", "llm"] = "rules"   # rules = free matcher; llm = Anthropic API (needs credit)
@@ -181,6 +213,8 @@ class Targeting(_Strict):
     max_per_site_per_day: int = Field(10, ge=1, le=10)  # R5 hard cap
     pacing: Pacing = Pacing()
     sites: list[Site]
+    boards: Boards = Boards()
+    agent: Agent = Agent()
 
 
 # ---------- form_answers.yaml ----------

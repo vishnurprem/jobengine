@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from jobengine.cli import app
 from jobengine.config import CONFIG_DIR, load_config
-from jobengine.db import Application, EventLog, Job, Status, get_engine, log_event, migrate, set_status
+from jobengine.db import MIGRATIONS, Application, EventLog, Job, Status, get_engine, log_event, migrate, set_status
 from jobengine.submit import assert_submittable
 
 runner = CliRunner()
@@ -73,8 +73,8 @@ def test_email_only_in_profile(tmp_path):
 @pytest.fixture
 def session(tmp_path):
     engine = get_engine(tmp_path / "t.db")
-    assert migrate(engine) == 1
-    assert migrate(engine) == 1  # idempotent
+    assert migrate(engine) == len(MIGRATIONS)
+    assert migrate(engine) == len(MIGRATIONS)  # idempotent
     with Session(engine) as s:
         yield s
 

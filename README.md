@@ -2,7 +2,7 @@
 
 Local tool that finds Lead / Senior Product Designer roles, scores them against `config/profile.yaml`,
 and prepares tailored applications for **Vishnu R Prem** to approve. Nothing is submitted without
-approval; account-based sites (LinkedIn, Naukri, Instahyre, Bayt, Wellfound, …) are import-only.
+approval; approved jobs are applied to by Claude in your own Chrome.
 
 ## Setup (Windows)
 
@@ -37,7 +37,8 @@ uv run jobengine companies promote 3 7    # add candidates to config/companies.y
 Output: `runs/<date>/discovery.csv` (column `list`: recommended, below_threshold, secondary_restricted,
 filtered_out, duplicate) and `runs/<date>/run_log.json`.
 
-**LinkedIn, Naukri, Instahyre, Bayt, Wellfound, Weekday, WTTJ are never fetched automatically.**
+LinkedIn is read from its public signed-out pages; LinkedIn, Indeed and Naukri searches are also read by Claude in
+your Chrome (see "Applying with Claude in Chrome"). Instahyre, Bayt, Wellfound, Weekday and WTTJ are import-only.
 
 ```powershell
 uv run jobengine import-jd --company "Acme" --title "Lead Product Designer" --url "<link>" --file jd.txt
@@ -57,6 +58,44 @@ uv run jobengine import-url "https://jobs.lever.co/acme/123"   # public employer
    `claude-code-session` and never overwritten by later rules runs.
 
 `scorer: llm` uses the Anthropic API instead (needs credit).
+
+## Applying with Claude in Chrome (Phase 5)
+
+JobEngine finds, scores and tailors; **Claude applies in your own Chrome** (Claude in Chrome), on your Claude
+subscription — no API key. Any form works: Greenhouse, Lever, Ashby, Workday, company sites, LinkedIn Easy Apply,
+Naukri, Indeed.
+
+One-time setup:
+
+```powershell
+irm https://claude.ai/install.ps1 | iex   # installs the `claude` command
+claude                                     # sign in once, then /exit
+```
+
+In Chrome: install the Claude extension and sign in with the same account. Sign in to LinkedIn, Naukri and Indeed
+yourself. To let Claude act on those sites without asking each time, allow them in the extension's site permissions.
+
+Daily use (dashboard, `JobEngine.cmd`):
+
+1. **Find new jobs** — company boards, Himalayas, UX Jobs and LinkedIn's public (signed-out) listings.
+   **Scan job boards in Chrome** — Claude reads your LinkedIn/Indeed/Naukri searches (`boards.chrome_searches` in
+   `config/targeting.yaml`) at human pace and adds new jobs. It applies to nothing.
+2. Tick jobs → **Apply with Claude**. Your click is the approval. Claude starts in the background, opens each job in a
+   new Chrome tab, fills it from `profile.yaml`, `form_answers.yaml` and learned answers, uploads the tailored resume,
+   submits, and records the result. Progress shows at the top of the dashboard; **Stop Claude** ends it.
+3. **Questions from application forms** — every new question is saved. Answers from your profile are reused next time
+   automatically; sensitive ones (salary, notice, visa, consent, personal) wait there for you to confirm once, then are
+   reused. Jobs that stopped on them show "needs your input": confirm the answers and click Apply again.
+
+Limits: max 10 applications per site per day (`boards.apply_caps`), 45–90 s between applications on the same site.
+CAPTCHAs, sign-ins, passwords and one-time codes are always left to you ("needs you").
+
+Claude may only run `jobengine agent …` commands, read files, write to `data/inbox/`, and use Claude in Chrome
+(`jobengine/agent_runner.py`). Its instructions are in `.claude/skills/apply-queue` and `.claude/skills/scan-boards`;
+each run's log is in `runs/<date>/agent_*.jsonl`.
+
+Indeed and Naukri refuse signed-out access, so they come in only through Chrome. LinkedIn's public listings are
+rate-limited: the search stops for the run at LinkedIn's first refusal and tries again next time.
 
 ## Phases
 

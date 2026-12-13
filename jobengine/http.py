@@ -21,12 +21,14 @@ class Blocked(RuntimeError):
 
 
 class PoliteClient:
-    def __init__(self, pause_s: tuple[float, float] = (1.0, 3.0), timeout: float = 30.0):
+    def __init__(self, pause_s: tuple[float, float] = (1.0, 3.0), timeout: float = 30.0,
+                 user_agent: str = USER_AGENT):
         self.pause_s = pause_s
         self._last: dict[str, float] = {}
         self._blocked: set[str] = set()
         self.client = httpx.Client(
-            timeout=timeout, follow_redirects=True, headers={"User-Agent": USER_AGENT, "Accept": "*/*"}
+            timeout=timeout, follow_redirects=True,
+            headers={"User-Agent": user_agent, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"}
         )
 
     def _wait(self, host: str) -> None:

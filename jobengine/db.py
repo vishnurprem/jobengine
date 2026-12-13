@@ -129,6 +129,29 @@ class CompanyCandidate(SQLModel, table=True):
     promoted: bool = False
 
 
+class QuestionBank(SQLModel, table=True):
+    """Every question met on an application form, with the answer to reuse next time.
+
+    kind: fact (answered from your profile, reused at once) | sensitive (salary, visa, consent, personal…:
+    reused only after you confirm it once) | essay (company-specific; drafted fresh each time, never reused).
+    status: approved (reuse) | pending (waiting for you in the dashboard)."""
+
+    __tablename__ = "question_bank"
+    id: int | None = Field(default=None, primary_key=True)
+    key: str = Field(index=True)
+    question: str
+    answer: str | None = None
+    kind: str = "fact"
+    status: str = Field(default="approved", index=True)
+    source: str = ""
+    options_json: str = "[]"
+    times_used: int = 0
+    first_job_id: int | None = None
+    last_job_id: int | None = None
+    created_at: dt.datetime = Field(default_factory=utcnow)
+    updated_at: dt.datetime = Field(default_factory=utcnow)
+
+
 class SchemaVersion(SQLModel, table=True):
     __tablename__ = "schema_version"
     version: int = Field(primary_key=True)
@@ -153,7 +176,11 @@ def _m1_initial(engine: Engine) -> None:
         )
 
 
-MIGRATIONS: list[Callable[[Engine], None]] = [_m1_initial]
+def _m2_question_bank(engine: Engine) -> None:
+    QuestionBank.__table__.create(engine, checkfirst=True)
+
+
+MIGRATIONS: list[Callable[[Engine], None]] = [_m1_initial, _m2_question_bank]
 
 
 def get_engine(path: Path | None = None) -> Engine:

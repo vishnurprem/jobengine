@@ -58,6 +58,8 @@ def _app_details(a: Application | None) -> dict:
 
 
 def collect(session: Session, cfg: Config, live: bool = False) -> dict:
+    from .agent import route
+    from .answers import bank_view
     from .apply import form_url
     from .filters import load as load_filters
     from .filters import matches
@@ -103,7 +105,7 @@ def collect(session: Session, cfg: Config, live: bool = False) -> dict:
             "model": s.model if s else "", "apply_url": j.apply_url or "", "source_url": j.source_url,
             "applied_at": a.applied_at.isoformat() if a and a.applied_at else "",
             "notes": a.notes if a and a.notes else "",
-            "app": _app_details(a), "form": dict(zip(("ats", "url"), form_url(j), strict=True)),
+            "app": _app_details(a), "form": _form(j, form_url, route),
         })
         jobs[-1]["match"], jobs[-1]["miss"] = matches(jobs[-1], flt)
     events = session.exec(select(EventLog).order_by(EventLog.id.desc()).limit(300)).all()
@@ -159,7 +161,17 @@ def collect(session: Session, cfg: Config, live: bool = False) -> dict:
         "filters": flt.model_dump(), "live": live,
         "buckets": sorted({j["bucket"] for j in jobs if j["bucket"]}),
         "cap": t.max_per_site_per_day,
+        "questions": bank_view(session) if live else [],
     }
+
+
+def _form(job, form_url, route) -> dict:
+    """ats: how Claude will apply (None = no link); url: why not; test: Playwright test-fill possible."""
+    r = route(job)
+    kind, _ = form_url(job)
+    return {"ats": r["label"] if r["mode"] != "none" else None,
+            "url": "No application link for this job: paste one below" if r["mode"] == "none" else r["url"],
+            "test": bool(kind)}
 
 
 def _num(v, inr: bool = False):

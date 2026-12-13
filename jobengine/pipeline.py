@@ -51,6 +51,11 @@ def discover(session: Session, cfg: Config, sources: list[str] | None = None) ->
         adapters.append(Himalayas(http))
     if "UX Jobs" in enabled and (not sources or "uxjobs" in sources):
         adapters.append(UXJobs(http))
+    if t.boards.public_linkedin.enabled and "LinkedIn Jobs" in enabled and (not sources or "linkedin" in sources):
+        from .discover.linkedin import LinkedInPublic
+
+        known = session.exec(select(Job.external_id).where(Job.site == "linkedin")).all()
+        adapters.append(LinkedInPublic(t.boards.public_linkedin, known))
     stats: dict = {"by_source": {}, "errors": []}
     try:
         for a in adapters:

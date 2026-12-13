@@ -63,8 +63,11 @@ def _attempts(session: Session, app_id: int) -> int:
 def apply_tailoring(session: Session, cfg: Config, t: Tailoring, run_dir: Path, source: str) -> dict:
     """Verify, then render. Returns {"status", "errors", ...}. Never renders unverified content."""
     job, app = _job_app(session, t.job_id)
-    if app.status not in (Status.scored, Status.tailored, Status.needs_input):
+    # approved: the owner clicked Apply before a resume existed; the apply step tailors it first and the
+    # owner's approval stays in place.
+    if app.status not in (Status.scored, Status.tailored, Status.needs_input, Status.approved):
         return {"status": "skipped", "errors": [f"application is '{app.status}', not ready for tailoring"]}
+    was_approved = app.status == Status.approved
     company = job.client_company or job.company
     errors = verify_traceability(t.resume, cfg)
     if t.cover_letter:
@@ -98,7 +101,11 @@ def apply_tailoring(session: Session, cfg: Config, t: Tailoring, run_dir: Path, 
         designed = ROOT / "assets" / "designed_resume.pdf"
         notes.append(f"founder-led: also attach {designed}" + ("" if designed.exists() else " (file not added yet)"))
     app.notes = "; ".join(notes) or None
-    set_status(session, app, Status.tailored, detail=f"{source}; resume {res['resume_pages']}p")
+    if was_approved:
+        session.add(app)
+        log_event(session, "tailored", {"detail": f"{source}; resume {res['resume_pages']}p; stays approved"}, app.id)
+    else:
+        set_status(session, app, Status.tailored, detail=f"{source}; resume {res['resume_pages']}p")
     session.commit()
     return {"status": "tailored", "errors": [], **res, "notes": notes}
 

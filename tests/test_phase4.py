@@ -103,12 +103,16 @@ def test_daily_cap_blocks_before_browser(db):
         assert worker.apply_one(s, CFG, ctx=None, job_id=1) == "capped"
 
 
-def test_dashboard_apply_approves_as_owner_and_queues(db, monkeypatch):
-    queued = []
+def test_dashboard_apply_approves_as_owner_and_starts_claude(db, monkeypatch):
+    from jobengine import agent_runner
+
+    started = []
     monkeypatch.setattr(web, "ENGINE", db)
-    monkeypatch.setattr(worker, "enqueue", lambda ids, **kw: queued.extend(ids))
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude.exe")
+    monkeypatch.setattr(agent_runner, "start", lambda kind, prompt, ids=None: started.append((kind, prompt, ids)))
     r = web.act_apply([1])
-    assert r["queued"] == [1] and queued == [1]
+    assert r["queued"] == [1] and started[0][0] == "apply" and started[0][2] == [1]
+    assert "job 1: Acme" in started[0][1] and "SUBMIT" in started[0][1]
     with Session(db) as s:
         app = s.exec(select(Application)).one()
         assert app.status == Status.approved and app.approved_at
@@ -116,8 +120,11 @@ def test_dashboard_apply_approves_as_owner_and_queues(db, monkeypatch):
 
 
 def test_dashboard_never_resubmits_failed(db, monkeypatch):
+    from jobengine import agent_runner
+
     monkeypatch.setattr(web, "ENGINE", db)
-    monkeypatch.setattr(worker, "enqueue", lambda ids, **kw: None)
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude.exe")
+    monkeypatch.setattr(agent_runner, "start", lambda *a, **k: None)
     with Session(db) as s:
         app = s.exec(select(Application)).one()
         app.status = Status.failed
@@ -134,20 +141,24 @@ def test_test_fill_does_not_approve(db, monkeypatch):
         assert s.exec(select(Application)).one().status == Status.scored
 
 
-def test_linkedin_import_needs_pasted_description_and_is_never_fetched(db, monkeypatch):
-    import jobengine.imports as imports
+def test_linkedin_import_with_pasted_description(db, monkeypatch):
+    from jobengine import agent
 
     monkeypatch.setattr(web, "ENGINE", db)
-    monkeypatch.setattr(imports, "PoliteClient", lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetched")))
-    with pytest.raises(ValueError, match="never fetched"):
-        web.act_import("https://www.linkedin.com/jobs/view/123", "", "", "", "")
     r = web.act_import("https://www.linkedin.com/jobs/view/123", "We need a Lead Product Designer. " * 20,
                        "Acme AI", "Lead Product Designer", "Bengaluru, India")
     assert r["new"] == 1
     with Session(db) as s:
         j = s.exec(select(Job).where(Job.company == "Acme AI")).one()
         assert j.site == "linkedin"
-        assert worker.form_url(j)[0] is None                 # LinkedIn itself is never automated
+        assert worker.form_url(j)[0] is None                 # the Playwright filler never touches LinkedIn
+        assert agent.route(j)["mode"] == "board"            # Claude applies there in the owner's Chrome
+
+
+def test_naukri_link_without_description_is_refused(db, monkeypatch):
+    monkeypatch.setattr(web, "ENGINE", db)
+    with pytest.raises(ValueError, match="signed in"):
+        web.act_import("https://www.naukri.com/job-listings-x-123", "", "", "", "")
 
 
 # ---------- HTTP security ----------

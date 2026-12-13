@@ -66,6 +66,17 @@ def _in_india(job: Job) -> bool:
     return (job.location_bucket or "") in ("india", "remote_india")
 
 
+_ABROAD = re.compile(r"\b(u\.s\.a?|usa|us-based|in the us|united states|america|uk|u\.k\.|united kingdom|britain|"
+                     r"canada|europe|eu|"
+                     r"germany|netherlands|ireland|france|spain|australia|singapore|uae|dubai|united arab emirates|"
+                     r"japan|israel|mexico|brazil)\b", re.I)
+
+
+def _abroad(label: str) -> bool:
+    """The question itself asks about working in a country other than India."""
+    return bool(_ABROAD.search(label or "")) and not re.search(r"\bindia\b", label or "", re.I)
+
+
 def _rules(cfg: Config, job: Job, out_dir: Path):
     """(regex on label, resolver) — first match wins. Resolver returns (value, source, note)."""
     p = cfg.profile
@@ -118,10 +129,13 @@ def _rules(cfg: Config, job: Job, out_dir: Path):
             str(fa["current_ctc_inr"]) if t == "number" else _money_inr(fa["current_ctc_inr"]),
             "form_answers.current_ctc_inr", "")),
         (r"expected|desired|salary|compensation|ctc|pay expectation", lambda t, lb="": _salary(cfg, job, t)),
-        (r"sponsor", lambda t, lb="": (sponsor, "form_answers.needs_visa_sponsorship_outside_india",
-                                "role is in India" if _in_india(job) else "")),
+        (r"sponsor", lambda t, lb="": (
+            ("Yes" if fa.get("needs_visa_sponsorship_outside_india") else "No") if _abroad(lb) else sponsor,
+            "form_answers.needs_visa_sponsorship_outside_india",
+            "question names another country" if _abroad(lb) else "role is in India" if _in_india(job) else "")),
         (r"authori[sz]ed to work|work authori[sz]ation|legally (eligible|allowed)|right to work",
-         lambda t, lb="": (auth, "form_answers.work_authorization", fa["work_authorization"])),
+         lambda t, lb="": ("No" if _abroad(lb) else auth, "form_answers.work_authorization",
+                           fa["work_authorization"])),
         (r"relocat", lambda t, lb="": (None, "flagged", "relocation preference depends on the city; answer yourself")
          if not re.search(r"dubai|uae", job.location or "", re.I)
          else ("Yes" if fa["open_to_relocate_dubai"] else "No", "form_answers.open_to_relocate_dubai", "")),

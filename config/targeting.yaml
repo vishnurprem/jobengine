@@ -101,7 +101,39 @@ sites:
   - {name: Wellfound, tier: account, method: import, url: "https://wellfound.com/", enabled: true}
   - {name: Weekday, tier: account, method: import, url: "https://www.weekday.works/", enabled: true}
   - {name: Welcome to the Jungle, tier: account, method: import, url: "https://www.welcometothejungle.com/", enabled: true}
-  - {name: LinkedIn Jobs, tier: account, method: import, enabled: true}
-  - {name: Naukri, tier: account, method: import, enabled: true}
+  - {name: LinkedIn Jobs, tier: account, method: public_page, enabled: true}   # see boards.public_linkedin
+  - {name: Indeed, tier: account, method: import, enabled: true}               # via boards.chrome_searches
+  - {name: Naukri, tier: account, method: import, enabled: true}               # via boards.chrome_searches
   - {name: Instahyre, tier: account, method: import, enabled: true}
   - {name: Bayt, tier: account, method: import, enabled: true}
+
+# LinkedIn, Indeed and Naukri (owner's decision 2026-12-13).
+boards:
+  # Signed-out LinkedIn search: no account involved. LinkedIn rate-limits fast, so this is slow on purpose
+  # and stops for the run at the first refusal. (Indeed and Naukri refuse signed-out access: Chrome only.)
+  public_linkedin:
+    enabled: true
+    keywords: [Lead Product Designer, Staff Product Designer, Principal Product Designer, Product Design Lead,
+               Head of Design, Senior Product Designer, Design Engineer]
+    locations: [India, United Arab Emirates, Worldwide]     # Worldwide = remote jobs anywhere
+    posted_within_days: 7
+    max_new_jobs_per_run: 30
+    pause_s: [12, 25]
+  # Read by Claude in YOUR signed-in Chrome ("Scan job boards in Chrome" in the dashboard), at human pace.
+  # Paste any saved search of yours here; keep the list short.
+  chrome_searches:
+    - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Lead%20Product%20Designer&location=India&f_TPR=r604800"}
+    - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Senior%20Product%20Designer&location=India&f_TPR=r604800"}
+    - {site: linkedin, url: "https://www.linkedin.com/jobs/search/?keywords=Product%20Designer&location=Dubai&f_TPR=r604800"}
+    - {site: naukri, url: "https://www.naukri.com/lead-product-designer-jobs?experience=10&jobAge=7"}
+    - {site: naukri, url: "https://www.naukri.com/senior-product-designer-jobs?experience=10&jobAge=7"}
+    - {site: indeed, url: "https://in.indeed.com/jobs?q=lead+product+designer&fromage=7"}
+    - {site: indeed, url: "https://in.indeed.com/jobs?q=senior+product+designer&fromage=7"}
+  chrome_pages_per_search: 2
+  chrome_max_new_jobs_per_run: 25
+  apply_caps: {linkedin: 10, naukri: 10, indeed: 10}   # applications inside the board per 24 h
+
+# Claude Code applies for you in Chrome (Claude in Chrome). Uses your Claude subscription, no API key.
+agent:
+  claude_path:            # empty = find `claude` automatically
+  pause_between_applications_s: [45, 90]

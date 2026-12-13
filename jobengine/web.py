@@ -53,7 +53,16 @@ def page_html() -> str:
 
 # ---------------- actions ----------------
 def act_apply(ids: list[int], dry_run: bool = False) -> dict:
-    ok, skipped = [], []
+    """Apply = approve the selected jobs and hand them to Claude in your Chrome. Test fill = the old Playwright
+    filler, without submitting (supported ATS forms only)."""
+    from . import agent, agent_runner
+
+    if not dry_run:
+        if agent_runner.running():
+            raise ValueError("Claude is still working on the previous batch; wait for it or stop it")
+        if not agent_runner.find_claude():
+            raise ValueError(agent_runner.INSTALL_HINT)
+    ok, skipped, jobs = [], [], []
     with _session() as s:
         for jid in ids:
             app = s.exec(select(Application).where(Application.job_id == jid)).first()
@@ -64,17 +73,49 @@ def act_apply(ids: list[int], dry_run: bool = False) -> dict:
             if app.status not in APPLYABLE:
                 skipped.append([jid, f"status is {app.status}"])
                 continue
-            kind, why = worker.form_url(job)
-            if not kind:
-                skipped.append([jid, why])
-                continue
-            if not dry_run and app.status != Status.approved:
-                set_status(s, app, Status.approved, by_owner=True, detail="approved in dashboard (Apply)")
+            if dry_run:
+                kind, why = worker.form_url(job)
+                if not kind:
+                    skipped.append([jid, "test fill works on Greenhouse/Lever/Ashby/Rippling/Workable forms only"])
+                    continue
+            else:
+                r = agent.route(job)
+                if r["mode"] == "none":
+                    skipped.append([jid, r["label"]])
+                    continue
+                if app.status != Status.approved:
+                    set_status(s, app, Status.approved, by_owner=True, detail="approved in dashboard (Apply)")
+                jobs.append({"id": jid, "company": job.client_company or job.company, "title": job.title,
+                             "route": r["label"]})
             ok.append(jid)
         s.commit()
-    if ok:
-        worker.enqueue(ok, dry_run=dry_run, engine=ENGINE)
+    if ok and dry_run:
+        worker.enqueue(ok, dry_run=True, engine=ENGINE)
+    elif ok:
+        agent_runner.start("apply", agent_runner.apply_prompt(jobs), ok)
     return {"queued": ok, "skipped": skipped}
+
+
+def act_scan() -> dict:
+    from . import agent_runner
+
+    return agent_runner.start("scan", agent_runner.scan_prompt())
+
+
+def act_answer(qid: int, answer: str) -> dict:
+    from .answers import owner_answer
+
+    with _session() as s:
+        row = owner_answer(s, qid, answer)
+        return {"ok": True, "id": row.id}
+
+
+def act_forget(qid: int) -> dict:
+    from .answers import forget
+
+    with _session() as s:
+        forget(s, qid)
+    return {"ok": True}
 
 
 def act_reject(ids: list[int], reason: str) -> dict:
@@ -161,10 +202,22 @@ def act_import(url: str, text: str, company: str, title: str, location: str) -> 
                             location=location.strip() or None)
             msg = f"Added {title.strip()} — {company.strip()}" if new else "Already in the database"
         elif url:
-            if account_site(url):
-                raise ValueError(f"{account_site(url)} pages are never fetched automatically: paste the job "
-                                 "description, company and title too")
-            msg, new = import_url(s, url)
+            if account_site(url) == "LinkedIn":
+                from .discover.linkedin import fetch_one
+                from .pipeline import store_raw_jobs
+
+                raw = fetch_one(url)
+                if not raw:
+                    raise ValueError("couldn't read that LinkedIn job publicly: paste its description, company "
+                                     "and title")
+                new, _ = store_raw_jobs(s, [raw])
+                s.commit()
+                msg = f"Added {raw.title} — {raw.company}" if new else "Already in the database"
+            elif account_site(url):
+                raise ValueError(f"{account_site(url)} needs you signed in: paste the job description, company and "
+                                 "title too (or use “Scan job boards in Chrome”)")
+            else:
+                msg, new = import_url(s, url)
         else:
             raise ValueError("paste a link or a job description")
         normalize(s, cfg)
@@ -238,7 +291,10 @@ class Handler(BaseHTTPRequestHandler):
             with _session() as s:
                 return self._json(collect(s, load_config(), live=True))
         if u.path == "/api/worker":
-            return self._json({**worker.STATE.view(), "discover": JOBS_RUNNING})
+            from . import agent_runner
+
+            return self._json({**worker.STATE.view(), "discover": JOBS_RUNNING,
+                               "agent": {**agent_runner.STATE.view(), "running": agent_runner.running()}})
         if u.path == "/files":
             p = (RUNS_DIR / parse_qs(u.query).get("p", [""])[0]).resolve()
             if RUNS_DIR.resolve() not in p.parents or not p.is_file():
@@ -264,10 +320,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/apply":
                 return self._json(act_apply(ids, dry_run=bool(body.get("dry_run"))))
             if path == "/api/stop":
+                from . import agent_runner
+
                 worker.STATE.stop = True
                 with worker._LOCK:
                     worker.STATE.queue.clear()
+                agent_runner.stop()
                 return self._json({"ok": True})
+            if path == "/api/scan":
+                return self._json(act_scan())
+            if path == "/api/answer":
+                return self._json(act_answer(int(body["id"]), str(body.get("answer", ""))))
+            if path == "/api/forget":
+                return self._json(act_forget(int(body["id"])))
             if path == "/api/reject":
                 return self._json(act_reject(ids, body.get("reason", "")))
             if path == "/api/tailor":
