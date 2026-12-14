@@ -66,13 +66,39 @@ def route(job: Job) -> dict:
     return {"mode": "none", "url": None, "key": None, "label": "no link to apply"}
 
 
+# A job found on LinkedIn/Naukri/Indeed but submitted on the company's own form (Lever, Greenhouse…) is not a
+# LinkedIn application: it must not use up the board's daily cap. Older records kept the board as the bucket;
+# their confirmation text shows where the form really was.
+_OTHER_FORM = re.compile(r"^\s*(lever|greenhouse|ashby|workable|workday|rippling|smartrecruiters|keka|darwinbox|"
+                         r"icims|taleo|successfactors)\b", re.I)
+
+
 def _submitted_24h(session: Session, key: str) -> list[dt.datetime]:
     since = utcnow() - dt.timedelta(hours=24)
     out = []
     for e in session.exec(select(EventLog).where(EventLog.type == "submitted", EventLog.ts >= since)).all():
-        if json.loads(e.detail or "{}").get("ats") == key:
-            out.append(e.ts if e.ts.tzinfo else e.ts.replace(tzinfo=dt.UTC))
+        d = json.loads(e.detail or "{}")
+        if d.get("ats") != key or (key in BOARDS and _OTHER_FORM.search(d.get("confirmation") or "")):
+            continue
+        out.append(e.ts if e.ts.tzinfo else e.ts.replace(tzinfo=dt.UTC))
     return out
+
+
+def precheck(session: Session, cfg: Config, job_id: int, *, status: bool = True) -> str | None:
+    """Checked BEFORE starting Claude, so no tokens are spent on a job that cannot go now. None = go ahead.
+    status=False: the owner is approving it right now, so only the route and the daily cap are checked."""
+    app, job = _app_job(session, job_id)
+    if status and app.status != Status.approved:
+        return f"its status is '{app.status}', not approved"
+    r = route(job)
+    if r["mode"] == "none":
+        return "it has no link to apply"
+    if r["mode"] == "employer":      # a board route can still go via the company site when Easy Apply is capped
+        recent, cap = _submitted_24h(session, r["key"]), cap_for(cfg, r["key"])
+        if len(recent) >= cap:
+            free = (min(recent) + dt.timedelta(hours=24)).astimezone().strftime("%d %b %H:%M")
+            return f"the daily cap for {r['key']} is reached ({cap}/24 h); it can go after {free}"
+    return None
 
 
 def cap_for(cfg: Config, key: str) -> int:
@@ -115,8 +141,11 @@ def brief(session: Session, cfg: Config, job_id: int, *, wait: bool = True) -> d
         return {"ok": False, "stop": "no link to apply; mark it needs_input"}
     recent = _submitted_24h(session, r["key"])
     cap = cap_for(cfg, r["key"])
-    if len(recent) >= cap:
+    board_capped = r["mode"] == "board" and len(recent) >= cap
+    if len(recent) >= cap and not board_capped:
         return {"ok": False, "stop": f"daily cap reached for {r['key']} ({cap}/24 h); leave it approved for later"}
+    if board_capped:                 # only Easy Apply is capped: the company's own form is still fine
+        recent = []
     waited = 0
     if wait and recent:
         gap = random.uniform(*cfg.targeting.agent.pause_between_applications_s)
@@ -130,6 +159,10 @@ def brief(session: Session, cfg: Config, job_id: int, *, wait: bool = True) -> d
     return {
         "ok": True, "job_id": job_id, "company": job.client_company or job.company, "title": job.title,
         "location": job.location, "route": r, "applications_left_today": cap - len(recent) - 1,
+        "easy_apply_allowed": not board_capped,
+        **({"easy_apply_note": f"{r['key']} Easy Apply has reached today's cap: apply ONLY through the company's own "
+                               "website. If Easy Apply is the only way, record --status skipped --note "
+                               "\"Easy Apply cap\" and stop."} if board_capped else {}),
         "paced_seconds": waited, "documents": docs,
         "job_description": (job.description or "")[:6000],
         "profile": {
@@ -171,6 +204,9 @@ def record_result(session: Session, cfg: Config, job_id: int, status: str, *, no
     app, job = _app_job(session, job_id)
     r = route(job)
     key = via or r["key"] or "unknown"
+    if r["mode"] == "board" and not via:          # found on the board, submitted on the company's own form
+        host = urlparse(url).netloc.lower().removeprefix("www.") if url and url.startswith("http") else ""
+        key = host if host and not account_site(url) else f"company site via {r['key']}"
     if status == "applied":
         # approved, or approved and then held open for the owner (CAPTCHA, sign-in, a question) who finished it
         if app.approved_at is None or app.status not in HOLD_OK:
@@ -185,6 +221,7 @@ def record_result(session: Session, cfg: Config, job_id: int, status: str, *, no
     else:
         if questions:
             app.flagged_questions_json = json.dumps(questions[:20])
+            ask_owner(session, cfg, job, questions[:20])
         target = {"needs_input": Status.needs_input, "needs_human": Status.needs_human,
                   "failed": Status.failed}[status]
         if hold and status in ("needs_input", "needs_human"):
@@ -195,6 +232,15 @@ def record_result(session: Session, cfg: Config, job_id: int, status: str, *, no
             log_event(session, "held_open", {"note": note[:300], **where, **({"tab": tab} if tab else {})}, app.id)
     session.commit()
     return {"ok": True, "job_id": job_id, "status": status}
+
+
+def ask_owner(session: Session, cfg: Config, job: Job, questions: list[str]) -> None:
+    """Every question a form stopped on must be answerable in the dashboard ('Questions from application forms'),
+    or the job can never continue: add the ones the bank does not know yet as pending, with no answer."""
+    for q in questions:
+        q = q.removeprefix("(optional essay) ").strip()
+        if q and bank.classify(q) != "essay" and bank.lookup(session, cfg, job, q)["status"] == "unknown":
+            bank.learn(session, job, q, None, source="form (needs you)")
 
 
 def wait_for_owner(session: Session, cfg: Config, job_id: int, seconds: int = 30) -> dict:

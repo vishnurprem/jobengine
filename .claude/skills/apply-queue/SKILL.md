@@ -69,7 +69,9 @@ may close are those of jobs that ended as applied, skipped or failed.
    Remember the job id, its tab id and the reason in a **held list**, then go on with the next job in a new tab.
 5. Otherwise, when every required field is filled: click Submit / Apply once and wait for the confirmation
    (thank-you page, "application received", LinkedIn's "Application sent"). Then
-   `agent result <id> --status applied --note "<the confirmation text, short>" [--via linkedin|naukri|indeed]`
+   `agent result <id> --status applied --url "<tab url>" --note "<the confirmation text, short>" [--via linkedin|naukri|indeed]`
+   (`--via` only for Easy Apply on the board itself; a company form found through LinkedIn is not `--via linkedin`.
+   If the brief has `easy_apply_note`, Easy Apply is capped today: use the company website only.)
    and close that tab. If you clicked Submit and see no confirmation and no error, record
    `--status failed --note "no confirmation seen"` — never submit the same job twice.
    Something broke before Submit (page error, upload refused) → hold it like step 4 with

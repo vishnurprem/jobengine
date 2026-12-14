@@ -108,8 +108,9 @@ def queue_apply(jobs: list[dict]) -> dict:
     if not find_claude():
         raise ValueError(INSTALL_HINT)
     with _LOCK:
-        have = {j["id"] for j in _QUEUE}
-        _QUEUE.extend(j for j in jobs if j["id"] not in have)
+        have = {j["id"] for j in _QUEUE} | ({_PROC["job"]} if _PROC.get("job") else set())
+        jobs = [j for j in jobs if j["id"] not in have]          # a double click never runs a job twice
+        _QUEUE.extend(jobs)
         STATE.queue = [j["id"] for j in _QUEUE]
         busy = _PROC.get("queue_thread") is not None and _PROC["queue_thread"].is_alive()
         if not busy:
@@ -135,6 +136,11 @@ def _run_queue() -> None:
                 STATE.queue = [j["id"] for j in _QUEUE]
             while running():                       # a board scan may still be running
                 time.sleep(2)
+            why = _precheck(job["id"])
+            if why:                                # costs no tokens: Claude is not started at all
+                STATE.say(f"job {job['id']} ({job['company']}) not started: {why}", job["id"])
+                continue
+            _PROC["job"] = job["id"]
             STATE.current = {"step": f"Claude in Chrome: {job['company']} — {job['title']}", "kind": "apply"}
             STATE.say(f"Claude started on job {job['id']} ({job['company']})")
             log_path = run_dir() / f"agent_apply_{job['id']}_{dt.datetime.now():%H%M%S}.jsonl"
@@ -149,6 +155,7 @@ def _run_queue() -> None:
             _PROC.update(p=p, kind="apply")
             info = _pump(p, log_path, reset=False)
             until = settle(job, info)
+            _PROC["job"] = None
             if until:                              # usage limit: this job goes first again after the reset
                 with _LOCK:
                     _QUEUE.insert(0, {**job, "resume": True})
@@ -159,6 +166,19 @@ def _run_queue() -> None:
             _QUEUE.clear()
         STATE.running, STATE.current, STATE.queue = False, {}, []
         STATE.say("Claude queue finished")
+
+
+def _precheck(job_id: int, engine=None) -> str | None:
+    from sqlmodel import Session
+
+    from . import agent
+    from .db import get_engine
+
+    try:
+        with Session(engine or get_engine()) as s:
+            return agent.precheck(s, load_config(), job_id)
+    except Exception as e:  # noqa: BLE001 — let Claude's brief report it instead
+        return None if "not found" not in str(e) else str(e)
 
 
 LIMIT_TEXT = re.compile(r"hit your .{0,20}limit|usage limit|rate limit", re.I)
@@ -178,12 +198,14 @@ def settle(job: dict, info: dict, *, engine=None, now: float | None = None) -> f
     with Session(engine or get_engine()) as s:
         app = s.exec(select(Application).where(Application.job_id == job["id"])).first()
         limited = bool(info.get("limited_until") or LIMIT_TEXT.search(info.get("result") or ""))
-        if app and info.get("session") and info.get("worked"):   # Continue resumes it: same tab, same progress
+        # Only a conversation that got as far as a page is worth resuming. One that stopped before opening anything
+        # (brief refused, daily cap…) would only remember that it stopped: Continue then starts afresh instead.
+        if app and info.get("session") and info.get("opened"):  # Continue resumes it: same tab, same progress
             log_event(s, "agent_session", {"session": info["session"]}, app.id)
             s.commit()
         elif app and (job.get("stop") or {}).get("session") and not limited:
-            log_event(s, "agent_session", {"session": None, "note": "could not resume"}, app.id)
-            s.commit()                             # that conversation is gone: next Continue starts afresh
+            log_event(s, "agent_session", {"session": None, "note": "nothing to resume"}, app.id)
+            s.commit()
         if not app or app.status != Status.approved:
             return None                            # Claude recorded a result (or the owner changed it)
         if limited:
@@ -191,10 +213,16 @@ def settle(job: dict, info: dict, *, engine=None, now: float | None = None) -> f
             log_event(s, "agent_paused", {"reason": "usage limit", "until": until}, app.id)
             s.commit()
             return until
-        why = ("it reached its step limit" if info.get("subtype") == "error_max_turns"
-               else "the run was stopped" if STATE.stop else "the run ended without a result")
-        note = (f"Claude stopped before finishing ({why}). The form may still be open in Claude's Chrome window: "
-                "finish it there, or click Continue and Claude picks it up from where it stopped")
+        said = (info.get("result") or "").strip().splitlines()
+        said = f" Claude said: {said[0][:220]}" if said else ""
+        if info.get("opened"):
+            why = ("it reached its step limit" if info.get("subtype") == "error_max_turns"
+                   else "the run was stopped" if STATE.stop else "the run ended without a result")
+            note = (f"Claude stopped before finishing ({why}).{said} The form is open in Claude's Chrome window: "
+                    "finish it there, or click Continue and Claude picks it up from where it stopped")
+        else:
+            note = (f"Claude stopped before opening the form.{said} Nothing was filled. Click Continue to start it "
+                    "again from the beginning")
         set_status(s, app, Status.needs_input, detail=note)
         log_event(s, "held_open", {"note": note}, app.id)
         s.commit()
@@ -267,6 +295,10 @@ def outcome(line: str, info: dict) -> None:
             info["limited_until"] = float(r["resetsAt"])
     elif ev.get("type") == "assistant" and (ev.get("message") or {}).get("model") != "<synthetic>":
         info["worked"] = True                      # a real step (a run refused at once has nothing to resume)
+        for c in ev["message"].get("content") or []:
+            name = c.get("name", "") if c.get("type") == "tool_use" else ""
+            if name.startswith("mcp__claude-in-chrome__") and not name.startswith("mcp__claude-in-chrome__tabs_"):
+                info["opened"] = True              # it worked on a page: there is a tab and a step to go back to
     elif ev.get("type") == "result":
         info["subtype"], info["result"] = ev.get("subtype"), str(ev.get("result") or "")[:500]
 

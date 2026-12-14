@@ -88,6 +88,9 @@ def act_apply(ids: list[int], dry_run: bool = False, *, detail: str = "approved 
                 held = app.status in (Status.needs_input, Status.needs_human) or s.exec(
                     select(EventLog.id).where(EventLog.application_id == app.id,
                                               EventLog.type == "agent_brief")).first() is not None
+                if not worker.form_url(job)[0] and (why := agent.precheck(s, load_config(), jid, status=False)):
+                    skipped.append([jid, why])            # e.g. daily cap: say so now, start nothing, change nothing
+                    continue
                 if app.status != Status.approved:
                     set_status(s, app, Status.approved, by_owner=True, detail=detail)
                 if worker.form_url(job)[0]:

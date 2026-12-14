@@ -102,7 +102,8 @@ def test_usage_limit_keeps_the_job_approved_and_waits_for_the_reset(db):
 
 
 def test_run_that_ends_without_a_result_is_held_with_continue(db):
-    assert agent_runner.settle({"id": 1, "company": "Acme"}, {"subtype": "error_max_turns"}, engine=db) is None
+    assert agent_runner.settle({"id": 1, "company": "Acme"}, {"subtype": "error_max_turns", "opened": True},
+                               engine=db) is None
     with Session(db) as s:
         app = s.exec(select(Application)).one()
         assert app.status == Status.needs_input
@@ -146,14 +147,15 @@ def test_continue_tells_claude_to_resume(db, monkeypatch):
 
 
 INIT = {"type": "system", "subtype": "init", "session_id": "sess-1"}
-REAL = {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": []}}
+REAL = {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": [
+    {"type": "tool_use", "name": "mcp__claude-in-chrome__navigate", "input": {"url": "https://careers.acme.com"}}]}}
 
 
 def test_continue_resumes_the_same_claude_conversation_at_the_held_tab(db, monkeypatch):
     info = {}
     for ev in (INIT, REAL):
         agent_runner.outcome(json.dumps(ev), info)
-    assert info == {"session": "sess-1", "worked": True}
+    assert info == {"session": "sess-1", "worked": True, "opened": True}
     with Session(db) as s:
         agent.record_result(s, CFG, 1, "needs_human", hold=True, note="sign in",
                             url="https://careers.acme.com/jobs/1/apply", tab=1824992385)
@@ -205,6 +207,97 @@ def test_usage_limit_does_not_replace_the_conversation_to_resume(db):
                         {"session": "refused", "limited_until": 9e9}, engine=db)
     with Session(db) as s:
         assert agent.last_stop(s, 1)["session"] == "good"
+
+
+def _linkedin(s):
+    j = s.get(Job, 1)
+    j.site = "linkedin"
+    j.apply_url = j.source_url = "https://www.linkedin.com/jobs/view/9"
+    s.add(j)
+    s.commit()
+
+
+def _submitted(s, ats, confirmation, n=10):
+    from jobengine.db import log_event
+    app = s.exec(select(Application)).one()
+    for _ in range(n):
+        log_event(s, "submitted", {"ats": ats, "confirmation": confirmation}, app.id)
+    s.commit()
+
+
+def test_company_forms_found_on_linkedin_do_not_use_the_linkedin_cap(db):
+    with Session(db) as s:
+        _linkedin(s)
+        _submitted(s, "linkedin", "Lever: Application submitted!")       # old records: really on Lever
+        b = agent.brief(s, CFG, 1, wait=False)
+        assert b["ok"] and b["easy_apply_allowed"]
+        _submitted(s, "linkedin", "Your application was sent to noon!")  # real Easy Apply
+        b = agent.brief(s, CFG, 1, wait=False)
+        assert b["ok"] and not b["easy_apply_allowed"] and "company's own website" in b["easy_apply_note"]
+        assert agent.precheck(s, CFG, 1) is None                         # the company site is still fine
+        agent.record_result(s, CFG, 1, "applied", url="https://careers.airarabia.com/apply/1", note="Thanks")
+        ev = s.exec(select(EventLog).where(EventLog.type == "submitted")).all()[-1]
+        assert json.loads(ev.detail)["ats"] == "careers.airarabia.com"
+
+
+def test_employer_cap_is_checked_before_claude_starts(db, monkeypatch):
+    with Session(db) as s:
+        j = s.get(Job, 1)
+        j.site, j.apply_url = "uxjobs", None
+        j.source_url = "https://careers.acme.com/jobs/1"
+        s.add(j)
+        s.commit()
+        _submitted(s, "careers.acme.com", "ok")
+        assert "daily cap for careers.acme.com" in agent.precheck(s, CFG, 1)
+        app = s.exec(select(Application)).one()
+        app.status = Status.needs_input
+        s.add(app)
+        s.commit()
+    monkeypatch.setattr(web, "ENGINE", db)
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude")
+    monkeypatch.setattr(agent_runner, "queue_apply", lambda jobs: pytest.fail("Claude must not start"))
+    r = web.act_apply([1])
+    assert r["queued"] == [] and "daily cap" in r["skipped"][0][1]
+    with Session(db) as s:                       # nothing changed: it is still under Needs you
+        assert s.exec(select(Application)).one().status == Status.needs_input
+
+
+def test_run_that_never_opened_the_form_is_not_resumed(db):
+    with Session(db) as s:
+        from jobengine.db import log_event
+        app = s.exec(select(Application)).one()
+        log_event(s, "agent_session", {"session": "stale"}, app.id)
+        s.commit()
+    info = {"session": "stale", "worked": True, "result": "Daily cap reached, ending the run."}
+    agent_runner.settle({"id": 1, "company": "Acme", "stop": {"session": "stale"}}, info, engine=db)
+    with Session(db) as s:
+        assert "session" not in agent.last_stop(s, 1)                   # Continue starts afresh
+        detail = s.exec(select(Application)).one()
+        assert detail.status == Status.needs_input
+        note = json.loads(s.exec(select(EventLog).where(EventLog.type == "held_open")).all()[-1].detail)["note"]
+        assert "before opening the form" in note and "Daily cap reached" in note
+
+
+def test_questions_a_form_stopped_on_can_be_answered_in_the_dashboard(db):
+    with Session(db) as s:
+        agent.record_result(s, CFG, 1, "needs_input", hold=True, questions=["Nationality", "Date of Birth"])
+        pend = {r["question"] for r in answers.bank_view(s) if r["status"] == "pending"}
+        assert {"Nationality", "Date of Birth"} <= pend
+        agent.record_result(s, CFG, 1, "needs_input", hold=True, questions=["Nationality"])   # no duplicates
+        assert sum(r["question"] == "Nationality" for r in answers.bank_view(s)) == 1
+        for r in answers.bank_view(s):
+            if r["status"] == "pending":
+                answers.owner_answer(s, r["id"], "Indian" if r["question"] == "Nationality" else "1990-01-01")
+        assert agent.ready_to_resume(s, CFG) == [1]
+
+
+def test_double_click_never_queues_a_running_job(monkeypatch):
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude")
+    monkeypatch.setitem(agent_runner._PROC, "job", 5)
+    monkeypatch.setitem(agent_runner._PROC, "queue_thread", type("T", (), {"is_alive": lambda self: True})())
+    monkeypatch.setattr(agent_runner, "_QUEUE", [])
+    r = agent_runner.queue_apply([{"id": 5}, {"id": 6}])
+    assert r["queued"] == [6] and [j["id"] for j in agent_runner._QUEUE] == [6]
 
 
 def test_claude_run_is_told_to_continue_in_the_open_tab():
