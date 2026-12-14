@@ -45,11 +45,14 @@ INSTALL_HINT = ("Claude Code is not installed as a command. In PowerShell run:  
 
 def apply_prompt(jobs: list[dict]) -> str:
     lines = "\n".join(f"- job {j['id']}: {j['company']} — {j['title']} ({j['route']})" for j in jobs)
-    resume = [j["id"] for j in jobs if j.get("resume")]
-    again = (f"RESUMING job(s) {', '.join(map(str, resume))}: an earlier run left the form open for the owner, who "
-             "has now answered in the dashboard. If tabs_context shows that form's tab in your window, continue "
-             "there: re-read it, fill only what is still empty (answers are in the brief's learned_answers), "
-             "then submit. Otherwise start the job fresh.\n\n") if resume else ""
+    resume = [j for j in jobs if j.get("resume")]
+    urls = "".join(f" Job {j['id']} stopped at {j['stop']['url']}: open THAT page, not the job listing."
+                   for j in resume if (j.get("stop") or {}).get("url"))
+    again = (f"RESUMING job(s) {', '.join(str(j['id']) for j in resume)}: an earlier run left the form open for the "
+             "owner, who may have changed it (signed in, picked an option) or answered in the dashboard. If "
+             "tabs_context shows that form's tab, continue there; never change a field that already has a value, "
+             f"fill only what is still empty (answers are in the brief's learned_answers), then submit.{urls} "
+             "Otherwise start the job fresh.\n\n") if resume else ""
     return again + (
         "The owner selected these jobs in the JobEngine dashboard and clicked Apply. That click is their approval to "
         "fill in and SUBMIT an application for each of them, in their own Chrome, using their profile:\n"
@@ -67,11 +70,32 @@ def scan_prompt() -> str:
             "never open naukri.com. Only read job listings; apply to nothing.")
 
 
-def command(claude: str, prompt: str, *, per_job: bool = False) -> list[str]:
+def continue_prompt(job: dict) -> str:
+    """For Continue: the SAME Claude conversation is resumed, so Claude knows its tab and what it filled."""
+    stop = job.get("stop") or {}
+    where = (f"tab {stop['tab']} " if stop.get("tab") else "") + (f"({stop['url']})" if stop.get("url") else "")
+    return (
+        f"The owner clicked Continue for job {job['id']} ({job['company']}). You stopped on its form earlier in this "
+        f"conversation{': ' + where if where else ''}. Since then the owner may have done things on that form "
+        "themselves: signed in, solved a CAPTCHA, picked an option, typed an answer. Their changes stand.\n"
+        "1. Go back to THAT tab (tabs_context_mcp; find it by tab id or URL). Do not open the job page again, do not "
+        "open a new tab, do not run `agent brief` again: you already have it above.\n"
+        "2. Re-read the form as it is NOW (find / read_page filter interactive). Never change a field that already has "
+        "a value. Fill only required fields that are still empty: answers in the brief, else `agent answer` "
+        "(newly approved answers show up there).\n"
+        "3. Go on from the step you are on (Next / Review), submit, wait for the confirmation and record the result "
+        "exactly as the apply-queue skill says. If something still needs the owner, hold it again with "
+        "`agent result ... --hold --url <tab url> --tab <tab id>` and end.\n"
+        f"Only if that tab is closed: open {stop.get('url') or 'the job from the brief'} in your window and carry on "
+        "from what the page shows.")
+
+
+def command(claude: str, prompt: str, *, per_job: bool = False, session: str | None = None) -> list[str]:
     a = load_config().targeting.agent
     turns = a.max_turns_per_job if per_job else 45          # scans: ~3 steps per result page
     limits = ["--model", a.apply_model, "--max-turns", str(turns)]
-    return [claude, "-p", prompt, "--chrome", "--output-format", "stream-json", "--verbose", *limits,
+    again = ["--resume", session] if session else []
+    return [claude, "-p", prompt, *again, "--chrome", "--output-format", "stream-json", "--verbose", *limits,
             "--allowedTools", *ALLOWED_TOOLS]
 
 
@@ -115,7 +139,11 @@ def _run_queue() -> None:
             STATE.say(f"Claude started on job {job['id']} ({job['company']})")
             log_path = run_dir() / f"agent_apply_{job['id']}_{dt.datetime.now():%H%M%S}.jsonl"
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            p = subprocess.Popen(command(claude, apply_prompt([job]), per_job=True), cwd=ROOT,
+            sid = (job.get("stop") or {}).get("session")
+            if sid:
+                STATE.say(f"continuing Claude's earlier run on job {job['id']} in the same tab", job["id"])
+            prompt = continue_prompt(job) if sid else apply_prompt([job])
+            p = subprocess.Popen(command(claude, prompt, per_job=True, session=sid), cwd=ROOT,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                  creationflags=flags)
             _PROC.update(p=p, kind="apply")
@@ -149,9 +177,16 @@ def settle(job: dict, info: dict, *, engine=None, now: float | None = None) -> f
     now = now or time.time()
     with Session(engine or get_engine()) as s:
         app = s.exec(select(Application).where(Application.job_id == job["id"])).first()
+        limited = bool(info.get("limited_until") or LIMIT_TEXT.search(info.get("result") or ""))
+        if app and info.get("session") and info.get("worked"):   # Continue resumes it: same tab, same progress
+            log_event(s, "agent_session", {"session": info["session"]}, app.id)
+            s.commit()
+        elif app and (job.get("stop") or {}).get("session") and not limited:
+            log_event(s, "agent_session", {"session": None, "note": "could not resume"}, app.id)
+            s.commit()                             # that conversation is gone: next Continue starts afresh
         if not app or app.status != Status.approved:
             return None                            # Claude recorded a result (or the owner changed it)
-        if info.get("limited_until") or LIMIT_TEXT.search(info.get("result") or ""):
+        if limited:
             until = max(float(info.get("limited_until") or 0), now + 60)
             log_event(s, "agent_paused", {"reason": "usage limit", "until": until}, app.id)
             s.commit()
@@ -224,10 +259,14 @@ def outcome(line: str, info: dict) -> None:
         ev = json.loads(line)
     except ValueError:
         return
-    if ev.get("type") == "rate_limit_event":
+    if ev.get("type") == "system" and ev.get("subtype") == "init" and ev.get("session_id"):
+        info["session"] = ev["session_id"]
+    elif ev.get("type") == "rate_limit_event":
         r = ev.get("rate_limit_info") or {}
         if r.get("status") == "rejected" and r.get("resetsAt"):
             info["limited_until"] = float(r["resetsAt"])
+    elif ev.get("type") == "assistant" and (ev.get("message") or {}).get("model") != "<synthetic>":
+        info["worked"] = True                      # a real step (a run refused at once has nothing to resume)
     elif ev.get("type") == "result":
         info["subtype"], info["result"] = ev.get("subtype"), str(ev.get("result") or "")[:500]
 

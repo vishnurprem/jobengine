@@ -59,11 +59,12 @@ may close are those of jobs that ended as applied, skipped or failed.
    - Optional fields with no good answer may stay blank. Never invent employers, dates, numbers, degrees, skills.
    - Resume / CV upload: `documents.resume_pdf`. Cover letter: `documents.cover_letter_pdf` (upload) or
      `documents.cover_letter_text` (paste) — only where the form asks for one.
-4. **When the owner is needed, hold the form open** (do not submit, do not navigate away, do not close the tab):
+4. **When the owner is needed, hold the form open** (do not submit, do not navigate away, do not close the tab).
+   Always pass the tab's current URL and tab id, so Continue comes back to exactly this page:
    - A **required** question that is pending / `use_now: false` →
-     `agent result <id> --status needs_input --hold --questions "Q1||Q2" --note "answer in the dashboard or on the form"`
+     `agent result <id> --status needs_input --hold --url "<tab url>" --tab <tab id> --questions "Q1||Q2" --note "answer in the dashboard or on the form"`
    - CAPTCHA, "verify you are human", sign-in, sign-up, password, OTP, email code, payment →
-     `agent result <id> --status needs_human --hold --note "<what is needed, short>"`.
+     `agent result <id> --status needs_human --hold --url "<tab url>" --tab <tab id> --note "<what is needed, short>"`.
      Never type a password or code, never create an account, never solve a CAPTCHA yourself.
    Remember the job id, its tab id and the reason in a **held list**, then go on with the next job in a new tab.
 5. Otherwise, when every required field is filled: click Submit / Apply once and wait for the confirmation
@@ -77,8 +78,15 @@ may close are those of jobs that ended as applied, skipped or failed.
 ## When a form needs the owner: leave it open and finish
 
 Do **not** wait or poll (waiting re-reads this whole run every cycle and wastes the owner's tokens). After
-recording `needs_input --hold` or `needs_human --hold`, leave that tab **open** and end the run. The owner finishes
-it in that window and clicks "I finished it — mark applied" in the dashboard, or answers the question there and
-clicks Apply again.
+recording `needs_input --hold` or `needs_human --hold`, leave that tab **open** and end the run. The owner either
+submits it themselves, or does the missing step on that form (signs in, solves the CAPTCHA, picks an option) or
+answers in the dashboard, then clicks **Continue**.
+
+## Continue
+
+Continue resumes **this same conversation** with a message saying so. Then: go back to the tab you held (by tab id
+or URL), never open the job listing or a new tab, never fetch the brief again. Re-read the form as it is now; the
+owner's changes stand, so never change a field that already has a value. Fill only required fields that are still
+empty, go on from the current step, submit and record the result.
 
 At the end, print one line: id, company, result (and whether its tab is still open for the owner).

@@ -699,14 +699,17 @@ def agent_result(job_id: int,
                  note: str = typer.Option("", "--note", help="confirmation text or what went wrong"),
                  questions: str = typer.Option(None, "--questions", help="Unanswered questions separated by ||"),
                  via: str = typer.Option(None, "--via", help="e.g. linkedin when applied with Easy Apply"),
-                 hold: bool = typer.Option(False, "--hold", help="the form stays open in Chrome for the owner")):
+                 hold: bool = typer.Option(False, "--hold", help="the form stays open in Chrome for the owner"),
+                 url: str = typer.Option(None, "--url", help="with --hold: the URL of the form tab left open"),
+                 tab: int = typer.Option(None, "--tab", help="with --hold: the Chrome tab id of that form")):
     """Record how the application ended (or that it is held open for the owner)."""
     _locked(4, "agent result")
     from .agent import record_result
 
     qs = [q.strip() for q in (questions or "").split("||") if q.strip()]
     with _session() as s:
-        _out(record_result(s, load_config(), job_id, status, note=note, questions=qs, via=via, hold=hold))
+        _out(record_result(s, load_config(), job_id, status, note=note, questions=qs, via=via, hold=hold,
+                           url=url, tab=tab))
 
 
 @agent_app.command("wait")

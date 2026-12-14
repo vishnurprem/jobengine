@@ -145,6 +145,68 @@ def test_continue_tells_claude_to_resume(db, monkeypatch):
     assert r["by_claude"] == [1] and sent[0]["resume"] is True
 
 
+INIT = {"type": "system", "subtype": "init", "session_id": "sess-1"}
+REAL = {"type": "assistant", "message": {"model": "claude-sonnet-5-5", "content": []}}
+
+
+def test_continue_resumes_the_same_claude_conversation_at_the_held_tab(db, monkeypatch):
+    info = {}
+    for ev in (INIT, REAL):
+        agent_runner.outcome(json.dumps(ev), info)
+    assert info == {"session": "sess-1", "worked": True}
+    with Session(db) as s:
+        agent.record_result(s, CFG, 1, "needs_human", hold=True, note="sign in",
+                            url="https://careers.acme.com/jobs/1/apply", tab=1824992385)
+    agent_runner.settle({"id": 1, "company": "Acme"}, info, engine=db)
+    with Session(db) as s:
+        assert agent.last_stop(s, 1) == {"session": "sess-1", "url": "https://careers.acme.com/jobs/1/apply",
+                                         "tab": 1824992385}
+    # Continue: same conversation, told to go back to that tab and keep the owner's changes
+    sent = []
+    monkeypatch.setattr(web, "ENGINE", db)
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude")
+    monkeypatch.setattr(agent_runner, "queue_apply", lambda jobs: sent.extend(jobs))
+    with Session(db) as s:
+        j = s.get(Job, 1)
+        j.site = "linkedin"
+        j.apply_url = j.source_url = "https://www.linkedin.com/jobs/view/9"
+        s.add(j)
+        s.commit()
+    web.act_apply([1])
+    job = sent[0]
+    cmd = agent_runner.command("claude", agent_runner.continue_prompt(job), per_job=True,
+                               session=job["stop"]["session"])
+    assert cmd[cmd.index("--resume") + 1] == "sess-1"
+    p = agent_runner.continue_prompt(job)
+    assert "tab 1824992385" in p and "Never change a field that already has a value" in p
+    assert "do not run `agent brief` again" in p and "careers.acme.com/jobs/1/apply" in p
+
+
+def test_a_conversation_that_cannot_be_resumed_is_dropped(db):
+    with Session(db) as s:
+        app = s.exec(select(Application)).one()
+        from jobengine.db import log_event
+        log_event(s, "agent_session", {"session": "gone"}, app.id)
+        s.commit()
+    # the resumed run failed at once (no real step, not a usage limit): forget that conversation
+    agent_runner.settle({"id": 1, "company": "Acme", "stop": {"session": "gone"}},
+                        {"session": "new", "result": "No conversation found"}, engine=db)
+    with Session(db) as s:
+        assert "session" not in agent.last_stop(s, 1)
+
+
+def test_usage_limit_does_not_replace_the_conversation_to_resume(db):
+    with Session(db) as s:
+        app = s.exec(select(Application)).one()
+        from jobengine.db import log_event
+        log_event(s, "agent_session", {"session": "good"}, app.id)
+        s.commit()
+    agent_runner.settle({"id": 1, "company": "Acme", "stop": {"session": "good"}},
+                        {"session": "refused", "limited_until": 9e9}, engine=db)
+    with Session(db) as s:
+        assert agent.last_stop(s, 1)["session"] == "good"
+
+
 def test_claude_run_is_told_to_continue_in_the_open_tab():
     p = agent_runner.apply_prompt([{"id": 7, "company": "A", "title": "B", "route": "x", "resume": True}])
     assert p.startswith("RESUMING job(s) 7") and "fill only what is still empty" in p

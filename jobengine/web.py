@@ -94,7 +94,8 @@ def act_apply(ids: list[int], dry_run: bool = False, *, detail: str = "approved 
                     code_ids.append(jid)                  # JobEngine fills and submits it itself
                 else:
                     jobs.append({"id": jid, "company": job.client_company or job.company, "title": job.title,
-                                 "route": r["label"], "resume": held})
+                                 "route": r["label"], "resume": held,
+                                 "stop": agent.last_stop(s, app.id) if held else {}})
             ok.append(jid)
         s.commit()
     if ok and dry_run:

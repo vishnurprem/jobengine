@@ -164,7 +164,8 @@ HOLD_OK = {Status.approved, Status.needs_human, Status.needs_input}
 
 
 def record_result(session: Session, cfg: Config, job_id: int, status: str, *, note: str = "",
-                  questions: list[str] | None = None, via: str | None = None, hold: bool = False) -> dict:
+                  questions: list[str] | None = None, via: str | None = None, hold: bool = False,
+                  url: str | None = None, tab: int | None = None) -> dict:
     if status not in AGENT_RESULTS:
         raise ValueError(f"status must be one of {sorted(AGENT_RESULTS)}")
     app, job = _app_job(session, job_id)
@@ -190,7 +191,8 @@ def record_result(session: Session, cfg: Config, job_id: int, status: str, *, no
             note = f"waiting for you in Claude's Chrome window — {note}"
         set_status(session, app, target, detail=(note or status)[:500])
         if hold:
-            log_event(session, "held_open", {"note": note[:300]}, app.id)
+            where = {"url": url[:1000]} if url and url.startswith("http") else {}
+            log_event(session, "held_open", {"note": note[:300], **where, **({"tab": tab} if tab else {})}, app.id)
     session.commit()
     return {"ok": True, "job_id": job_id, "status": status}
 
@@ -209,6 +211,21 @@ def wait_for_owner(session: Session, cfg: Config, job_id: int, seconds: int = 30
         (now_known.__setitem__(q, r["answer"]) if r["status"] == "known" else still_pending.append(q))
     return {"job_status": app.status, "answered_now": now_known, "still_waiting_for": still_pending,
             "stop_waiting": app.status not in HOLD_OK}
+
+
+def last_stop(session: Session, app_id: int) -> dict:
+    """Where Claude stopped on this job: its Claude conversation (to resume it, so it knows its tab and what it
+    filled) and the form tab/URL it left open. Empty when Claude never ran on it."""
+    out: dict = {}
+    for ev in session.exec(select(EventLog).where(EventLog.application_id == app_id,
+                                                  EventLog.type.in_(["agent_session", "held_open"]))
+                           .order_by(EventLog.ts.desc(), EventLog.id.desc())).all():
+        d = json.loads(ev.detail or "{}")
+        if ev.type == "agent_session" and "session" not in out:
+            out["session"] = d.get("session")     # None: that conversation could not be resumed; start afresh
+        if ev.type == "held_open" and "url" not in out and d.get("url"):
+            out["url"], out["tab"] = d["url"], d.get("tab")
+    return {k: v for k, v in out.items() if v}
 
 
 CUT_OFF = ("Claude was cut off before finishing (usage limit, or JobEngine was closed). The form may still be open "
