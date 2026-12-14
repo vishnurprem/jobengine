@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 
 from . import apply as worker
 from .config import ROOT, RUNS_DIR, load_config
-from .db import Application, Job, Status, get_engine, log_event, migrate, set_status, utcnow
+from .db import Application, EventLog, Job, Status, get_engine, log_event, migrate, set_status, utcnow
 from .filters import Filters
 from .filters import load as load_filters
 from .filters import save as save_filters
@@ -84,7 +84,10 @@ def act_apply(ids: list[int], dry_run: bool = False, *, detail: str = "approved 
                 if worker.form_url(job)[0] is None and not agent_runner.find_claude():
                     skipped.append([jid, agent_runner.INSTALL_HINT])
                     continue
-                held = app.status in (Status.needs_input, Status.needs_human)   # its form may still be open
+                # Started before (held for you, or cut off mid-form): Claude continues in the open tab if it is there.
+                held = app.status in (Status.needs_input, Status.needs_human) or s.exec(
+                    select(EventLog.id).where(EventLog.application_id == app.id,
+                                              EventLog.type == "agent_brief")).first() is not None
                 if app.status != Status.approved:
                     set_status(s, app, Status.approved, by_owner=True, detail=detail)
                 if worker.form_url(job)[0]:
@@ -487,6 +490,13 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     ENGINE = get_engine()
     migrate(ENGINE)
     load_filters()
+    from .agent import mark_cut_off
+
+    with _session() as s:
+        cut = mark_cut_off(s)
+    if cut:
+        worker.STATE.say(f"⚠ {len(cut)} application(s) were cut off last time (jobs {', '.join(map(str, cut))}): "
+                         "they are under Needs you — click Continue on each")
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     threading.Thread(target=_scheduler, daemon=True).start()
     url = f"http://127.0.0.1:{port}/"

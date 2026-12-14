@@ -211,6 +211,26 @@ def wait_for_owner(session: Session, cfg: Config, job_id: int, seconds: int = 30
             "stop_waiting": app.status not in HOLD_OK}
 
 
+CUT_OFF = ("Claude was cut off before finishing (usage limit, or JobEngine was closed). The form may still be open "
+           "in Claude's Chrome window: finish it there, or click Continue and Claude picks it up where it stopped")
+
+
+def mark_cut_off(session: Session) -> list[int]:
+    """Run when JobEngine starts, when no Claude run can be in progress: a job still 'approved' that Claude had
+    already started on (it fetched the brief) was cut off mid-form. Show it under Needs you with Continue,
+    instead of leaving it looking queued forever."""
+    out = []
+    for app in session.exec(select(Application).where(Application.status == Status.approved)).all():
+        started = session.exec(select(EventLog.id).where(EventLog.application_id == app.id,
+                                                         EventLog.type == "agent_brief")).first()
+        if started is not None:
+            set_status(session, app, Status.needs_input, detail=CUT_OFF)
+            log_event(session, "held_open", {"note": CUT_OFF}, app.id)
+            out.append(app.job_id)
+    session.commit()
+    return out
+
+
 def ready_to_resume(session: Session, cfg: Config) -> list[int]:
     """Jobs the owner approved that stopped only for questions (needs_input), where every one of those
     questions now has an answer (the owner saved it in the dashboard). They can go back in the queue."""

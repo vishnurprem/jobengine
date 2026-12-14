@@ -79,6 +79,72 @@ def test_answer_in_dashboard_requeues_the_held_job(db, monkeypatch):
     assert web.act_answer(qid, "Yes")["resumed"] == [] and queued == []
 
 
+LIMIT_EVENT = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1797205200}}
+
+
+def test_runner_reads_usage_limit_and_how_the_run_ended():
+    info = {}
+    agent_runner.outcome(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}), info)
+    assert info == {}
+    agent_runner.outcome(json.dumps(LIMIT_EVENT), info)
+    agent_runner.outcome(json.dumps({"type": "result", "subtype": "success", "result": "You've hit your limit"}), info)
+    assert info["limited_until"] == 1797205200 and "hit your limit" in info["result"]
+
+
+def test_usage_limit_keeps_the_job_approved_and_waits_for_the_reset(db):
+    until = agent_runner.settle({"id": 1, "company": "Acme"}, {"limited_until": 2000.0}, engine=db, now=1000.0)
+    assert until == 2000.0
+    with Session(db) as s:
+        assert s.exec(select(Application)).one().status == Status.approved
+    # the limit message alone (no reset time) still pauses, for at least a minute
+    assert agent_runner.settle({"id": 1, "company": "Acme"}, {"result": "You've hit your 5-hour limit"},
+                               engine=db, now=1000.0) == 1060.0
+
+
+def test_run_that_ends_without_a_result_is_held_with_continue(db):
+    assert agent_runner.settle({"id": 1, "company": "Acme"}, {"subtype": "error_max_turns"}, engine=db) is None
+    with Session(db) as s:
+        app = s.exec(select(Application)).one()
+        assert app.status == Status.needs_input
+        assert "step limit" in json.loads(s.exec(select(EventLog).where(EventLog.type == "held_open")).one().detail)["note"]
+    # a recorded result is left alone
+    assert agent_runner.settle({"id": 1, "company": "Acme"}, {}, engine=db) is None
+
+
+def test_jobs_cut_off_mid_form_show_up_on_start(db):
+    with Session(db) as s:
+        s.add(_job(external_id="gh:acme:2", source_url="https://job-boards.greenhouse.io/acme/jobs/2",
+                   apply_url="https://job-boards.greenhouse.io/acme/jobs/2"))
+        s.commit()
+        s.add(Application(job_id=2, status=Status.approved, approved_at=utcnow()))   # never started: untouched
+        s.commit()
+        app1 = s.exec(select(Application).where(Application.job_id == 1)).one()
+        from jobengine.db import log_event
+        log_event(s, "agent_brief", {"route": {}}, app1.id)
+        s.commit()
+        assert agent.mark_cut_off(s) == [1]
+        st = {a.job_id: a.status for a in s.exec(select(Application)).all()}
+        assert st == {1: Status.needs_input, 2: Status.approved}
+
+
+def test_continue_tells_claude_to_resume(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(web, "ENGINE", db)
+    monkeypatch.setattr(agent_runner, "find_claude", lambda: "claude")
+    monkeypatch.setattr(agent_runner, "queue_apply", lambda jobs: sent.extend(jobs))
+    with Session(db) as s:
+        j = s.get(Job, 1)
+        j.site, j.apply_url = "linkedin", "https://www.linkedin.com/jobs/view/9"
+        j.source_url = j.apply_url
+        s.add(j)
+        app = s.exec(select(Application)).one()
+        app.status = Status.needs_human
+        s.add(app)
+        s.commit()
+    r = web.act_apply([1])
+    assert r["by_claude"] == [1] and sent[0]["resume"] is True
+
+
 def test_claude_run_is_told_to_continue_in_the_open_tab():
     p = agent_runner.apply_prompt([{"id": 7, "company": "A", "title": "B", "route": "x", "resume": True}])
     assert p.startswith("RESUMING job(s) 7") and "fill only what is still empty" in p

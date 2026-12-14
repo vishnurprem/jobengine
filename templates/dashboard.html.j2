@@ -383,9 +383,10 @@ function appBox(j){
   const can = LIVE && APPLYABLE.includes(j.status) && j.list !== 'filtered' && j.list !== 'duplicate';
   const held = LIVE && ['needs_human','needs_input'].includes(j.status);
   const acts = !LIVE ? '' : `${held ? `<p class="why" style="color:var(--warn);margin:0 0 8px">${j.status === 'needs_human'
-      ? 'Needs you in Claude’s Chrome window (CAPTCHA / sign-in). The form stays open there — finish it and Claude records it as applied.'
-      : 'Waiting for an answer: answer it under “Questions from application forms” (or on the form itself) — Claude fills it in and submits.'}</p>
-    <div class="acts"><button class="btn primary" data-act="done" data-id="${j.id}" title="You submitted it yourself">I finished it — mark applied</button></div>` : ''}
+      ? 'Needs you in the Chrome window (CAPTCHA / sign-in). Do that step on the open form, then click Continue: Claude picks it up from there and submits.'
+      : 'Stopped part-way. Answer the question under “Questions from application forms” and it continues by itself — or fix it on the open form and click Continue.'}</p>
+    <div class="acts"><button class="btn primary" data-act="continue" data-id="${j.id}" title="Claude carries on from where it stopped and submits">Continue</button>
+      <button class="btn" data-act="done" data-id="${j.id}" title="You submitted it yourself">I submitted it myself</button></div>` : ''}
     <div class="acts">
       ${can && j.form.ats ? `<button class="btn primary" data-act="apply" data-id="${j.id}" title="Claude applies in your Chrome via ${esc(j.form.ats)}">Apply with Claude</button>` : ''}
       ${can && j.form.test ? `<button class="btn" data-act="test" data-id="${j.id}" title="Fill the form in a separate test window without submitting">Test fill</button>` : ''}
@@ -516,6 +517,12 @@ $('#view').addEventListener('click', async e => {
   try {
     if (act === 'apply') return doApply([id], false);
     if (act === 'test') return doApply([id], true);
+    if (act === 'continue'){   // already approved by you: no second confirmation
+      b.disabled = true;
+      const r = await post('/api/apply', {ids: [id]});
+      toast(r.queued.length ? `Continuing job ${id}: it picks up where it stopped` : `Could not continue: ${r.skipped.map(s => s[1]).join('; ')}`);
+      await refresh(); poll(); return;
+    }
     b.disabled = true;
     if (act === 'tailor'){ const r = await post('/api/tailor', {ids:[id]}); toast(r.results.map(x => `#${x.job_id}: ${x.status}`).join(', ')); }
     if (act === 'claude'){ await post('/api/claude', {ids:[id]}); toast('Queued. In Claude Code say: "write cover letters for the JobEngine queue".'); }

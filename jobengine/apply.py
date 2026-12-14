@@ -310,18 +310,23 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
                     return "stopped"
     _ensure_documents(session, cfg, job, app)
     out_dir = Path(app.resume_path).parent
-    old = _HELD.pop(job_id, None)            # resuming: the form left open last time is replaced by a fresh one
-    if old is not None:
-        try:
-            old.close()
-        except Exception:  # noqa: BLE001 — the owner may have closed it already
-            pass
-    page = ctx.new_page()
+    # Continue: the form left open for you last time (CAPTCHA solved, a question answered) is picked up where it
+    # stopped instead of starting over.
+    old = _HELD.pop(job_id, None)
     try:
-        STATE.current["step"] = "opening form"
-        say(f"opening {url}")
-        page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(2500)
+        reuse = old is not None and not old.is_closed() and urlparse(old.url).netloc != ""
+    except Exception:  # noqa: BLE001 — its window was closed
+        reuse = False
+    page = old if reuse else ctx.new_page()
+    try:
+        if reuse:
+            STATE.current["step"] = "continuing in the open form"
+            say("continuing in the form left open for you")
+        else:
+            STATE.current["step"] = "opening form"
+            say(f"opening {url}")
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2500)
         # A career site may wrap the ATS form in an iframe: open the form itself.
         frame_src = page.evaluate("""() => { const f = [...document.querySelectorAll('iframe')].find(f =>
             /greenhouse\\.io\\/embed\\/job_app|jobs\\.(eu\\.)?lever\\.co|ashbyhq\\.com|apply\\.workable\\.com|ats\\.rippling\\.com/
@@ -358,6 +363,11 @@ def apply_one(session: Session, cfg: Config, ctx, job_id: int, *, dry_run: bool 
         # Files first, one at a time: CV parsers (Rippling, Ashby) rebuild the form after an upload, so the form
         # is read again after each one.
         uploaded: set[str] = set()
+        if reuse:   # files already attached in the open form stay; re-uploading can make a CV parser reset fields
+            has = set(page.evaluate("ids => ids.filter(i => { const e = document.querySelector(`[data-je=\"${i}\"]`);"
+                                    " return e && e.files && e.files.length; })",
+                                    [f["idx"] for f in raw if f["type"] == "file"]))
+            uploaded |= {a.source for f, a in zip(raw, answers, strict=True) if f["idx"] in has}
         for _ in range(4):
             todo = [(f, a) for f, a in zip(raw, answers, strict=True)
                     if f["type"] == "file" and a.value and a.source not in uploaded]

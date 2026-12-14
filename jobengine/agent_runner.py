@@ -119,12 +119,65 @@ def _run_queue() -> None:
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                  creationflags=flags)
             _PROC.update(p=p, kind="apply")
-            _pump(p, log_path, reset=False)
+            info = _pump(p, log_path, reset=False)
+            until = settle(job, info)
+            if until:                              # usage limit: this job goes first again after the reset
+                with _LOCK:
+                    _QUEUE.insert(0, {**job, "resume": True})
+                    STATE.queue = [j["id"] for j in _QUEUE]
+                _pause_until(until)
     finally:
         with _LOCK:
             _QUEUE.clear()
         STATE.running, STATE.current, STATE.queue = False, {}, []
         STATE.say("Claude queue finished")
+
+
+LIMIT_TEXT = re.compile(r"hit your .{0,20}limit|usage limit|rate limit", re.I)
+
+
+def settle(job: dict, info: dict, *, engine=None, now: float | None = None) -> float | None:
+    """After one Claude run: a job that is still 'approved' got no result (usage limit, step limit, crash), so it
+    would sit there forever. Usage limit -> returns the epoch time to wait until (the job is retried then).
+    Anything else -> the job is held for the owner with a Continue button; its form may still be open."""
+    import time
+
+    from sqlmodel import Session, select
+
+    from .db import Application, Status, get_engine, log_event, set_status
+
+    now = now or time.time()
+    with Session(engine or get_engine()) as s:
+        app = s.exec(select(Application).where(Application.job_id == job["id"])).first()
+        if not app or app.status != Status.approved:
+            return None                            # Claude recorded a result (or the owner changed it)
+        if info.get("limited_until") or LIMIT_TEXT.search(info.get("result") or ""):
+            until = max(float(info.get("limited_until") or 0), now + 60)
+            log_event(s, "agent_paused", {"reason": "usage limit", "until": until}, app.id)
+            s.commit()
+            return until
+        why = ("it reached its step limit" if info.get("subtype") == "error_max_turns"
+               else "the run was stopped" if STATE.stop else "the run ended without a result")
+        note = (f"Claude stopped before finishing ({why}). The form may still be open in Claude's Chrome window: "
+                "finish it there, or click Continue and Claude picks it up from where it stopped")
+        set_status(s, app, Status.needs_input, detail=note)
+        log_event(s, "held_open", {"note": note}, app.id)
+        s.commit()
+    STATE.say(f"⚠ job {job['id']} ({job['company']}): {note}", job["id"])
+    return None
+
+
+def _pause_until(until: float) -> None:
+    import time
+
+    when = dt.datetime.fromtimestamp(until).strftime("%H:%M")
+    msg = f"Claude usage limit reached — paused until {when}; the queue carries on by itself then"
+    STATE.say(msg)
+    STATE.current = {"step": msg, "kind": "apply", "paused_until": when}
+    while time.time() < until + 30 and not STATE.stop:
+        time.sleep(5)
+    if not STATE.stop:
+        STATE.say("usage limit has reset: carrying on with the queue")
 
 
 def running() -> bool:
@@ -165,7 +218,22 @@ def stop() -> None:
         p.terminate()
 
 
-def _pump(p: subprocess.Popen, log_path: Path, reset: bool = True) -> None:
+def outcome(line: str, info: dict) -> None:
+    """Note what matters for what happens next: a usage-limit refusal (and when it resets), how the run ended."""
+    try:
+        ev = json.loads(line)
+    except ValueError:
+        return
+    if ev.get("type") == "rate_limit_event":
+        r = ev.get("rate_limit_info") or {}
+        if r.get("status") == "rejected" and r.get("resetsAt"):
+            info["limited_until"] = float(r["resetsAt"])
+    elif ev.get("type") == "result":
+        info["subtype"], info["result"] = ev.get("subtype"), str(ev.get("result") or "")[:500]
+
+
+def _pump(p: subprocess.Popen, log_path: Path, reset: bool = True) -> dict:
+    info: dict = {}
     try:
         with log_path.open("w", encoding="utf-8") as log:
             for raw in iter(p.stdout.readline, b""):
@@ -174,6 +242,7 @@ def _pump(p: subprocess.Popen, log_path: Path, reset: bool = True) -> None:
                     continue
                 log.write(line + "\n")
                 log.flush()
+                outcome(line, info)
                 for msg in describe(line):
                     STATE.say(msg)
                     STATE.current["step"] = msg[:120]
@@ -186,6 +255,7 @@ def _pump(p: subprocess.Popen, log_path: Path, reset: bool = True) -> None:
             STATE.running = False
             STATE.current = {}
             STATE.queue = []
+    return info
 
 
 def describe(line: str) -> list[str]:
